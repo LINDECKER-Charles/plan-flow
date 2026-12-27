@@ -7,7 +7,7 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "plan-flow-cli [--db PATH] [--actor NAME] list|due [YYYY-MM-DDTHH:mm]|get ID|history ID|save|instantiate ID|delete ID REV|complete ID REV STEP|skip ID REV STEP|reopen ID REV STEP";
+const USAGE: &str = "plan-flow-cli [--db PATH] [--actor NAME] list|due [YYYY-MM-DDTHH:mm]|get ID|history ID|save|save-batch|instantiate ID|delete ID REV|complete ID REV STEP|skip ID REV STEP|reopen ID REV STEP";
 
 fn input() -> Result<String> {
     let mut body = String::new();
@@ -70,6 +70,9 @@ fn run() -> Result<Value> {
         ["get", id] => Ok(json!(get(&mut db, id)?)),
         ["history", id] => Ok(json!(db.history(id)?)),
         ["save"] => Ok(json!(db.save(serde_json::from_str(&input()?)?, &actor)?)),
+        ["save-batch"] => Ok(json!(
+            db.save_batch(serde_json::from_str(&input()?)?, &actor)?
+        )),
         ["instantiate", id] => Ok(json!(db.instantiate(id, &actor)?)),
         ["delete", id, rev] => {
             db.delete(id, rev.parse()?, &actor)?;
@@ -80,24 +83,25 @@ fn run() -> Result<Value> {
             if doc.rev != rev.parse::<u64>()? {
                 return Err("Conflit de révision".into());
             }
-            let index = doc
-                .steps
-                .iter()
-                .position(|s| s.id == *step_id)
-                .ok_or("Étape absente")?;
-            if *action == "complete" {
-                doc.steps[index].proof = serde_json::from_str(&input()?)?;
-                doc.steps[index].done = true;
-                doc.steps[index].skipped = false;
-            } else if *action == "skip" {
-                if doc.steps[index].done {
-                    return Err("Rouvrir l’étape avant de la passer".into());
-                }
-                doc.steps[index].skipped = true;
+            if *action == "reopen" {
+                doc.reopen(step_id)?;
             } else {
-                for step in &mut doc.steps[index..] {
-                    step.done = false;
+                let step = doc
+                    .steps
+                    .iter_mut()
+                    .find(|s| s.id == *step_id)
+                    .ok_or("Étape absente")?;
+                if *action == "complete" {
+                    if step.phase == "publication" {
+                        step.proof = serde_json::from_str(&input()?)?;
+                    }
+                    step.done = true;
                     step.skipped = false;
+                } else {
+                    if step.done {
+                        return Err("Rouvrir l’étape avant de la passer".into());
+                    }
+                    step.skipped = true;
                 }
             }
             Ok(json!(db.save(doc, &actor)?))

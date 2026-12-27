@@ -8,15 +8,17 @@ fn agent_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     let db = std::env::temp_dir().join(format!("plan-flow-cli-{}.sqlite3", std::process::id()));
     let run = |args: &[&str], input: Value| -> Result<Value, Box<dyn std::error::Error>> {
         let mut child = Command::new(env!("CARGO_BIN_EXE_plan-flow-cli"))
-            .env("PLAN_FLOW_DB", &db)
-            .env("PLAN_FLOW_TEST_DB", &db)
+            .arg("--db")
+            .arg(&db)
             .args(["--actor", "Claude"])
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
+        if !input.is_null()
+            && let Some(mut stdin) = child.stdin.take()
+        {
             stdin.write_all(input.to_string().as_bytes())?;
         }
         let output = child.wait_with_output()?;
@@ -62,6 +64,28 @@ fn agent_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     let reopened = run(&["reopen", "q", "3", "a"], Value::Null)?;
     assert_eq!(reopened["steps"][0]["skipped"], false);
     assert!(reopened["steps"][0]["doneAt"].is_null());
+    let batch = run(
+        &["save-batch"],
+        json!([
+            {"id":"model","rev":0,"kind":"template","title":"Modèle","notes":"","steps":[]},
+            {"id":"r","rev":0,"kind":"publication","title":"Test","notes":"","templateId":"model","steps":[
+                {"id":"a","title":"Préparation","channel":"other","phase":"preparation","proofKind":"url","fields":[],"proof":"","done":false},
+                {"id":"b","title":"Annonce","channel":"other","proofKind":"text","fields":[],"proof":"","done":false},
+                {"id":"c","title":"Indépendante","channel":"other","proofKind":"text","fields":[],"proof":"référence","dependsOn":[],"done":true}
+            ]}
+        ]),
+    )?;
+    assert_eq!(batch[0]["id"], "model");
+    assert_eq!(batch[1]["steps"][1]["dependsOn"], json!(["a"]));
+    let prepared = run(&["complete", "r", "1", "a"], Value::Null)?;
+    assert_eq!(prepared["steps"][0]["proof"], "");
+    assert_eq!(prepared["steps"][0]["done"], true);
+    assert!(run(&["complete", "r", "2", "b"], Value::Null).is_err());
+    run(&["complete", "r", "2", "b"], json!("preuve"))?;
+    let reopened = run(&["reopen", "r", "3", "a"], Value::Null)?;
+    assert_eq!(reopened["steps"][1]["done"], false);
+    assert_eq!(reopened["steps"][1]["proof"], "preuve");
+    assert_eq!(reopened["steps"][2], batch[1]["steps"][2]);
     std::fs::remove_file(db)?;
     Ok(())
 }
