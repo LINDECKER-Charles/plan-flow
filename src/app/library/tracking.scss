@@ -1,0 +1,114 @@
+.scroll {
+  overflow: auto;
+  max-height: 65vh;
+  border-radius: 4px;
+  border: 1px solid var(--nsd-stroke-subdued);
+}
+table {
+  border-spacing: 0;
+  width: 100%;
+  background: var(--nsd-surface-mid);
+}
+th,
+td {
+  padding: 8px;
+  border-right: 1px solid var(--nsd-stroke-weak);
+  border-bottom: 1px solid var(--nsd-stroke-weak);
+  text-align: center;
+  min-width: 92px;
+  max-width: 180px;
+  overflow-wrap: anywhere;
+}
+thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--nsd-field);
+  color: var(--nsd-text-strong);
+}
+thead tr:first-child {
+  color: var(--nsd-primary);
+  text-align: left;
+}
+th[scope='colgroup'] {
+  text-align: left;
+}
+.name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--nsd-surface-mid);
+  min-width: clamp(120px, 30cqw, 245px);
+  text-align: left;
+}
+button {
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--nsd-text-strong);
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  padding: 4px;
+  &:hover {
+    color: var(--nsd-primary);
+  }
+}
+small {
+  display: block;
+  color: var(--nsd-text-subdued);
+  margin-top: 5px;
+  font-weight: 400;
+}
+tbody tr:hover > * {
+  background: color-mix(in srgb, white 5%, var(--nsd-surface-mid));
+}
+.legend,
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend {
+  gap: 16px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+[data-state='Validée'] {
+  color: var(--nsd-success-strong);
+}
+[data-state='Bloquée'] {
+  color: var(--nsd-text-subdued);
+}
+[data-state='À faire'] {
+  color: var(--nsd-primary);
+}
+[data-state='Passée'] {
+  color: var(--nsd-info-strong);
+}
+td {
+  padding: 0;
+}
+.state {
+  display: grid;
+  place-items: center;
+  color: inherit;
+  min-height: 44px;
+  &:hover {
+    background: var(--nsd-stroke-weak);
+    color: var(--nsd-text-strong);
+  }
+}
+thead th {
+  font-size: 12px;
+  line-height: 1.35;
+}
+thead tr:first-child th[scope='colgroup'] {
+  background: var(--nsd-surface-low);
+  padding: 11px 12px;
+}
+thead tr:nth-child(2) th {
+  background: var(--nsd-surface-low);
+  font-weight: 500;
+}

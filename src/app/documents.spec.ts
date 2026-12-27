@@ -14,8 +14,9 @@ describe('Cycle de préparation', () => {
     });
     const draft = duplicate(source, 'publication');
     expect(draft.templateId).toBe(source.id);
-    expect(draft.icon).toBe('C:/a.png');
-    draft.icon = null;
+    expect(draft.icon).toBeNull();
+    draft.icon = 'C:/b.png';
+    draft.tags = ['Hiver'];
     expect(source.icon).toBe('C:/a.png');
     expect(draft.id).not.toEqual(source.id);
     draft.steps[0]!.fields[0]!.values.push('C:/b.png');
@@ -25,6 +26,8 @@ describe('Cycle de préparation', () => {
     const copy = duplicate(draft, 'template');
     expect(copy.steps[0]).toMatchObject({ done: false, proof: '', doneBy: null });
     expect(copy.templateId).toBeNull();
+    expect(copy.tags).toEqual([]);
+    expect(copy.icon).toBeNull();
     expect(status(draft)).toBe('Terminée');
   });
   it('compte une étape passée sans lui attribuer de preuve et la réinitialise à la copie', () => {

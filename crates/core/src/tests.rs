@@ -45,11 +45,14 @@ fn editable_and_independent() -> Result<()> {
     source.icon = Some("/folder/test.png".into());
     source.tags = vec![" Été ".into(), "été".into(), "".into()];
     source = db.save(source, "editor")?;
-    assert_eq!(source.tags, ["Été"]);
+    assert!(source.tags.is_empty());
+    assert!(source.icon.is_none());
     let mut legacy = serde_json::to_value(&source)?;
     legacy["frozen"] = true.into();
+    legacy["icon"] = "/folder/legacy.png".into();
+    legacy["tags"] = serde_json::json!(["Ancien"]);
     for step in legacy["steps"].as_array_mut().unwrap() {
-        for key in ["phase", "optional", "skipped"] {
+        for key in ["phase", "optional", "skipped", "dependsOn"] {
             step.as_object_mut().unwrap().remove(key);
         }
     }
@@ -66,7 +69,12 @@ fn editable_and_independent() -> Result<()> {
     assert_eq!(read(&db.0, &copy.id)?, Some(copy.clone()));
     db.delete(&source.id, source.rev, "editor")?;
     copy.title = "Custom".into();
-    assert_eq!(db.save(copy, "editor")?.rev, 2);
+    copy.icon = Some("/folder/test.png".into());
+    copy.tags = vec![" Été ".into(), "été".into(), "".into()];
+    let copy = db.save(copy, "editor")?;
+    assert_eq!(copy.rev, 2);
+    assert_eq!(copy.tags, ["Été"]);
+    assert_eq!(copy.icon.as_deref(), Some("/folder/test.png"));
     Ok(())
 }
 #[test]
@@ -153,5 +161,150 @@ fn phases_and_optional_evidence() -> Result<()> {
     let saved = db.save(doc, "editor")?;
     assert_eq!(saved.steps[0].done_by.as_deref(), Some("editor"));
     assert!(saved.steps[0].done_at.is_some());
+    Ok(())
+}
+
+#[test]
+fn legacy_sequence_and_explicit_independence() -> Result<()> {
+    let mut db = store()?;
+    let doc = publication()?;
+    assert!(doc.steps[0].depends_on.is_empty());
+    assert_eq!(doc.steps[1].depends_on, ["a"]);
+    let mut body = serde_json::to_value(doc)?;
+    body["steps"][1]["dependsOn"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<Document>(body.clone()).is_err());
+    body["steps"][1]["dependsOn"] = serde_json::json!([]);
+    body["steps"][1]["done"] = true.into();
+    let mut doc = db.save(serde_json::from_value(body)?, "author")?;
+    let at = doc.steps[1].done_at.clone();
+    doc.steps.swap(0, 1);
+    doc.steps[0].done_by = Some("fake".into());
+    doc.steps[0].done_at = None;
+    let saved = db.save(doc, "editor")?;
+    assert_eq!(saved.steps[0].done_by.as_deref(), Some("author"));
+    assert_eq!(saved.steps[0].done_at, at);
+    assert_eq!(read(&db.0, "p")?, Some(saved));
+    Ok(())
+}
+
+#[test]
+fn reject_invalid_graphs_even_before_completion() -> Result<()> {
+    let mut db = store()?;
+    let mut doc = publication()?;
+    doc.kind = "template".into();
+    doc.steps[1].proof.clear();
+    for invalid in [vec!["absent"], vec!["a", "a"], vec!["b"]] {
+        doc.steps[1].depends_on = invalid.into_iter().map(str::to_owned).collect();
+        assert!(db.save(doc.clone(), "editor").is_err());
+    }
+    doc.steps[1].depends_on = vec!["a".into()];
+    doc.steps[0].depends_on = vec!["b".into()];
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.steps[1].depends_on.clear();
+    doc.steps[0].phase = "preparation".into();
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.steps[0].phase = "publication".into();
+    db.save(doc, "editor")?;
+    Ok(())
+}
+
+#[test]
+fn reopening_a_branch_preserves_independent_work() -> Result<()> {
+    let mut db = store()?;
+    let mut doc = publication()?;
+    let step = |id: &str, parents: &[&str]| {
+        let mut step = doc.steps[1].clone();
+        step.id = id.into();
+        step.done = true;
+        step.depends_on = parents.iter().map(|id| (*id).into()).collect();
+        step
+    };
+    doc.steps = vec![
+        step("join", &["left", "right"]),
+        step("left", &["root"]),
+        step("root", &[]),
+        step("right", &[]),
+    ];
+    doc.steps[1].optional = true;
+    doc.steps[1].done = false;
+    doc.steps[1].skipped = true;
+    doc.steps[2].done = false;
+    doc.steps[0].done = false;
+    assert!(db.save(doc.clone(), "owner").is_err());
+    doc.steps[2].done = true;
+    doc.steps[0].done = true;
+    let mut doc = db.save(doc, "owner")?;
+    let right = doc.steps[3].clone();
+    assert!(doc.reopen("absent").is_err());
+    doc.reopen("root")?;
+    let doc = db.save(doc, "editor")?;
+    assert_eq!(doc.steps[3], right);
+    for step in &doc.steps[..3] {
+        assert!(!step.done && !step.skipped && step.done_by.is_none() && step.done_at.is_none());
+        assert_eq!(step.proof, "ok");
+    }
+    Ok(())
+}
+
+#[test]
+fn atomic_batch_checks_revision_and_relinking() -> Result<()> {
+    let mut db = store()?;
+    let mut template = publication()?;
+    template.kind = "template".into();
+    template.id = "model".into();
+    template.steps[1].proof.clear();
+    let mut doc = db.save(publication()?, "author")?;
+    doc.template_id = Some(template.id.clone());
+    let mut stale = doc.clone();
+    stale.rev = 0;
+    assert!(
+        db.save_batch(vec![template.clone(), stale], "editor")
+            .is_err()
+    );
+    assert!(db.history("model")?.is_empty());
+    assert!(read(&db.0, "model")?.is_none());
+    assert!(
+        db.save_batch(vec![doc.clone(), template.clone()], "editor")
+            .is_err()
+    );
+    let saved = db.save_batch(vec![template.clone(), doc], "editor")?;
+    assert_eq!(saved[0].id, "model");
+    assert_eq!(saved[1].rev, 2);
+    assert_eq!(db.history("p")?[0].actor, "editor");
+    assert_eq!(db.history("model")?[0].action, "create");
+    let mut doc = saved[1].clone();
+    template.id = "other".into();
+    db.save(template, "editor")?;
+    doc.template_id = Some("other".into());
+    assert!(db.save(doc.clone(), "editor").is_err());
+    for invalid in [None, Some("p".into()), Some("missing".into())] {
+        doc.template_id = invalid;
+        assert!(db.save_batch(vec![doc.clone()], "editor").is_err());
+    }
+    assert_eq!(read(&db.0, "p")?, Some(saved[1].clone()));
+    assert_eq!(db.history("p")?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn preparation_keeps_legacy_proof_without_requiring_new_evidence() -> Result<()> {
+    let mut db = store()?;
+    let mut doc = publication()?;
+    doc.steps[0].phase = "preparation".into();
+    doc.steps[0].fields[0].values = vec!["https://example.org".into()];
+    doc.steps[0].done = true;
+    doc.steps[1].proof.clear();
+    let mut doc = db.save(doc, "author")?;
+    doc.steps[1].done = true;
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.steps[1].done = false;
+    doc.steps[0].proof = "https://example.org/legacy".into();
+    let mut doc = db.save(doc, "author")?;
+    doc.reopen("a")?;
+    let mut doc = db.save(doc, "editor")?;
+    doc.steps[0].done = true;
+    let doc = db.save(doc, "editor")?;
+    assert_eq!(doc.steps[0].proof, "https://example.org/legacy");
+    assert_eq!(doc.steps[0].done_by.as_deref(), Some("editor"));
     Ok(())
 }

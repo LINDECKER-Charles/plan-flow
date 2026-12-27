@@ -38,6 +38,9 @@ def seed():
     source, = cli("list")
     assert "frozen" not in source and source["tags"] == []
     assert source["steps"][0]["phase"] == "preparation"
+    assert source["steps"][0]["dependsOn"] == []
+    source["steps"][2]["fields"][1]["linkFrom"] = source["steps"][1]["id"]
+    source = cli("save", data=source)
     today = date.today()
     for day, title in [(3, "Col du Nord"), (9, "Tour des brumes"), (12, "Forge solaire"),
                        (18, "Portes d’hiver"), (23, "Aube rouge"), (28, "Lueurs du soir"),
@@ -54,7 +57,8 @@ def seed():
                               "url": "https://example.org/film", "text": "Une aventure en montagne.",
                               "file": "C:/Mod/archive.zip"}[field["kind"]]
                     field["values"] = [sample] * field["min"]
-                step.update(done=True, proof="https://example.org/test/" + str(i) if
+                step.update(done=True, proof="" if step["phase"] == "preparation" else
+                            "https://example.org/test/" + str(i) if
                             step["proofKind"] == "url" else "Contrôle de démonstration")
         cli("save", data=doc)
 
@@ -126,13 +130,17 @@ def run(page, pid):
     expect(button("Choisir cette image")).to_be_enabled()
     capture("picker")
     button("Choisir cette image").click()
-    page.locator("#proof").fill("Couverture et deux captures vérifiées")
+    expect(page.locator("#proof")).to_have_count(0)
+    page.locator("button.step").nth(2).click()
+    expect(button("Valider l’étape")).to_be_disabled()
+    expect(page.locator(".dependencies button").first).to_be_visible()
+    page.locator("button.step").first.click()
     button("Valider l’étape").click()
     expect(page.get_by_label("Archive du mod", exact=True)).to_be_visible()
     first = next(d for d in cli("list") if d["title"] == "Reflets de givre")
     assert first["icon"] == str(ROOT / "src-tauri/icons/128x128.png")
     assert first["tags"] == ["Hiver", "Paysages"]
-    assert first["steps"][0]["doneBy"] == "Bureau"
+    assert first["steps"][0]["doneBy"] == "Bureau" and not first["steps"][0]["proof"]
     first["steps"][1]["fields"][0]["values"] = ["C:/Mod/Reflets.zip"]
     first["steps"][1]["fields"][1]["values"] = ["Ajoute des reflets aux lacs gelés et aux rivières de montagne."]
     doc = cli("save", data=first)
@@ -167,7 +175,7 @@ def run(page, pid):
         video.evaluate("el => el.pause()")
         capture("video")
         print("Validated playback of local MP4.")
-    page.locator("app-field-values .suggestions button").first.click()
+    # The Nexus proof is linked automatically, including for agent saves.
     expect(page.get_by_label("Description avec le lien Nexus", exact=True)).to_have_value("https://example.org/mod/reflets")
     button("Enregistrer").click()
     expect(page.get_by_text("Enregistré", exact=True)).to_be_visible()
@@ -190,15 +198,48 @@ def run(page, pid):
     expect(page.locator("app-library article")).to_have_count(10)
     expect(page.locator("app-library article app-thumbnail img").first).to_have_js_property("naturalWidth", 128)
     capture("library")
+    button("Grouper par tag").click()
+    button("Vue de suivi").click()
+    expect(page.locator("app-tracking tbody tr")).to_have_count(9)
+    page.get_by_label("Filtrer par état").select_option("Nexus publié · à compléter")
+    expect(page.locator("app-tracking tbody tr")).to_have_count(1)
+    expect(page.locator("app-tracking td[data-state=Validée]")).to_have_count(2)
+    expect(page.locator("app-tracking td[data-state=Bloquée]").first).to_be_visible()
+    button("Publication").click()
+    expect(page.locator("app-tracking td[data-state=Validée]")).to_have_count(1)
+    page.locator("app-tracking td[data-state=Bloquée] button").first.click()
+    expect(page.locator(".step-heading")).to_contain_text("Instagram")
+    expect(button("Valider l’étape")).to_be_disabled()
+    button("Retour").click()
+    expect(page.locator("app-tracking tbody tr")).to_have_count(1)
+    button("Toutes les étapes").click()
+    page.get_by_label("Filtrer par état").select_option("")
+    expect(page.locator("app-tracking tbody tr")).to_have_count(9)
+    page.mouse.move(50, 20)
+    page.wait_for_timeout(300)
+    capture("tracking")
+    button("Vue de suivi").click()
     button("Modèles").click()
     expect(button("Créer un modèle")).to_be_visible()
     starter = next(d for d in cli("list") if d["kind"] == "template")
     button("Modifier le modèle").click()
+    expect(page.locator(".optional-control")).to_be_visible()
+    expect(page.locator("#tag-entry")).to_have_count(0)
+    expect(page.locator("app-icon-picker")).to_have_count(0)
+    expect(page.get_by_text("Preuve requise", exact=True)).to_have_count(0)
     page.get_by_label("Étape facultative").check()
+    page.locator("button.step").nth(3).click()
+    prerequisites = page.locator(".dependency-picker input")
+    prerequisites.first.check()
+    expect(page.locator(".dependency-picker input:checked")).to_have_count(2)
+    page.locator("main").evaluate("el => el.scrollTop = 265")
+    page.wait_for_timeout(200)
+    capture("prerequisites")
     page.get_by_placeholder("Donner un titre").fill("Lancement vidéo")
     button("Enregistrer").click()
     expect(button("Utiliser")).to_be_enabled()
-    assert cli("get", starter["id"])["steps"][0]["optional"]
+    edited = cli("get", starter["id"])
+    assert edited["steps"][0]["optional"] and len(edited["steps"][3]["dependsOn"]) == 2
     assert not cli("get", first["id"])["steps"][0]["optional"]
     button("Utiliser").click()
     expect(button("Passer")).to_be_visible()

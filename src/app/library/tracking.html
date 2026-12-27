@@ -1,0 +1,59 @@
+<div class="legend">
+  @for (state of states; track state) {
+    <span [attr.data-state]="state"><app-icon [path]="icons[state]!" />{{ state }}</span>
+  }
+</div>
+<div class="scroll" tabindex="0" role="region" aria-label="Suivi des étapes par publication">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col" rowspan="2" class="name">Publication</th>
+        @for (phase of matrix().phases; track phase.label) {
+          <th scope="colgroup" [attr.colspan]="phase.columns.length">{{ phase.label }}</th>
+        } @empty {
+          <th rowspan="2">Aucune étape</th>
+        }
+      </tr>
+      <tr>
+        @for (phase of matrix().phases; track phase.label) {
+          @for (column of phase.columns; track column.key) {
+            <th scope="col">{{ column.title }}</th>
+          }
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of matrix().rows; track row.doc.id) {
+        <tr>
+          <th scope="row" class="name">
+            <button
+              [attr.data-tooltip]="'Ouvrir la publication · ' + row.doc.title"
+              (click)="open.emit(row.doc)"
+            >
+              {{ row.doc.title }}
+              <small>{{ row.remaining }} à traiter sur {{ row.doc.steps.length }}</small>
+            </button>
+          </th>
+          @for (cell of row.cells; track cell.key) {
+            <td [attr.data-state]="cell.state">
+              @if (cell.id) {
+                <button
+                  class="state"
+                  [attr.data-tooltip]="cell.hint"
+                  [attr.aria-label]="cell.hint"
+                  (click)="openStep.emit({ doc: row.doc, id: cell.id })"
+                >
+                  <app-icon [path]="icons[cell.state]!" [size]="20" />
+                </button>
+              } @else {
+                <span [title]="cell.hint">—</span>
+              }
+            </td>
+          } @empty {
+            <td>—</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

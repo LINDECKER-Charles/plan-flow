@@ -1,6 +1,6 @@
 use super::{Document, Result, check};
 use chrono::NaiveDateTime;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use url::{Host, Url};
 
 fn public_url(value: &str) -> bool {
@@ -124,6 +124,7 @@ pub(super) fn validate(
             "Date locale invalide",
         )?;
     }
+    doc.clear_template_metadata();
     if let Some(icon) = &doc.icon {
         check(valid_value("image", icon), "Icône invalide")?;
     }
@@ -143,13 +144,18 @@ pub(super) fn validate(
                 .all(|tag| tag.chars().count() <= 48 && nonempty(tag)),
         "Maximum de 32 tags de 48 caractères chacun",
     )?;
+    super::graph::dependents(&doc.steps)?;
+    super::links::sync(doc, previous)?;
+    let previous_steps: HashMap<_, _> = previous
+        .into_iter()
+        .flat_map(|d| d.steps.iter())
+        .map(|s| (&s.id, s))
+        .collect();
     let mut publication_started = false;
-    let mut ids = HashSet::new();
-    let mut pending = false;
-    for (index, step) in doc.steps.iter_mut().enumerate() {
+    for step in &mut doc.steps {
         check(
-            nonempty(&step.id) && ids.insert(&step.id) && nonempty(&step.title),
-            "Étape sans titre ou identifiant unique",
+            nonempty(&step.id) && nonempty(&step.title),
+            "Étape sans titre ou identifiant",
         )?;
         check(
             matches!(
@@ -199,17 +205,17 @@ pub(super) fn validate(
             }
         }
         if step.done || step.skipped {
-            check(!template && !pending, "Valider les étapes dans l’ordre")?;
+            check(!template, "Validation interdite sur un modèle")?;
             check(
                 step.skipped
+                    || step.phase == "preparation"
                     || (nonempty(&step.proof)
                         && (step.proof_kind != "url" || public_url(&step.proof))),
                 "Preuve obligatoire ou URL HTTP(S) invalide",
             )?;
-            let old = previous.and_then(|d| d.steps.get(index)).filter(|s| {
+            let old = previous_steps.get(&step.id).filter(|s| {
                 s.done == step.done
                     && s.skipped == step.skipped
-                    && s.id == step.id
                     && s.proof == step.proof
                     && s.proof_kind == step.proof_kind
                     && s.channel == step.channel
@@ -223,7 +229,6 @@ pub(super) fn validate(
                     .unwrap_or_else(|| at.to_owned()),
             );
         } else {
-            pending = true;
             step.done_by = None;
             step.done_at = None;
         }

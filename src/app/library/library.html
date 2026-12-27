@@ -26,6 +26,15 @@
         <app-icon [path]="groupIcon" [size]="20" />
       </button>
     }
+    <button
+      class="nsd-button nsd-button--secondary group-toggle"
+      aria-label="Vue de suivi"
+      [attr.aria-pressed]="matrix()"
+      [attr.data-tooltip]="matrix() ? 'Revenir à la liste' : 'Comparer les étapes des publications'"
+      (click)="tracking.set(!tracking())"
+    >
+      Suivi
+    </button>
     <select #stateFilter aria-label="Filtrer par état" (change)="filter.set(stateFilter.value)">
       <option value="" [selected]="!options().includes(filter())">Tous les états</option>
       @for (state of options(); track state) {
@@ -37,6 +46,26 @@
     <app-icon [path]="icons.mdiPlus" />{{ template() ? 'Créer un modèle' : 'Nouvelle publication' }}
   </button>
 </header>
+@if (matrix()) {
+  <div class="phase-filter" aria-label="Étapes affichées" role="group">
+    @for (
+      option of [
+        ['', 'Toutes les étapes'],
+        ['preparation', 'Préparation'],
+        ['publication', 'Publication'],
+      ];
+      track option[0]
+    ) {
+      <button
+        class="nsd-button nsd-button--sm"
+        [attr.aria-pressed]="trackingPhase() === option[0]"
+        (click)="trackingPhase.set(option[0]!)"
+      >
+        {{ option[1] }}
+      </button>
+    }
+  </div>
+}
 @for (group of groups(); track group.key) {
   @if (group.title) {
     <h2 class="group-title">
@@ -44,99 +73,110 @@
       }}<small>{{ group.rows.length }}</small>
     </h2>
   }
-  @for (row of group.rows; track row.doc.id) {
-    @let doc = row.doc;
-    <article [class.ready]="row.state === 'Terminée'">
-      <button
-        class="main"
-        [attr.data-tooltip]="
-          (template() ? 'Modifier le modèle · ' : 'Ouvrir la publication · ') + doc.title
-        "
-        (click)="open.emit(doc)"
-      >
-        @if (doc.icon) {
-          <app-thumbnail [source]="doc.icon" [size]="44" />
-        }
-        <strong>{{ doc.title }}</strong>
-        <span class="channels">
-          @for (tag of doc.tags; track tag) {
-            <span class="tag">#{{ tag }}</span>
+  @if (matrix()) {
+    <app-tracking
+      [documents]="group.docs"
+      [phase]="trackingPhase()"
+      (open)="open.emit($event)"
+      (openStep)="openStep.emit($event)"
+    />
+  } @else {
+    @for (row of group.rows; track row.doc.id) {
+      @let doc = row.doc;
+      <article [class.ready]="row.state === 'Terminée'">
+        <button
+          class="main"
+          [attr.data-tooltip]="
+            (template() ? 'Modifier le modèle · ' : 'Ouvrir la publication · ') + doc.title
+          "
+          (click)="open.emit(doc)"
+        >
+          @if (!template() && doc.icon) {
+            <app-thumbnail [source]="doc.icon" [size]="44" />
           }
-          @for (channel of row.channels; track channel) {
-            <span><app-icon [path]="icons[channel]" />{{ channels[channel] }}</span>
+          <strong>{{ doc.title }}</strong>
+          <span class="channels">
+            @if (!template()) {
+              @for (tag of doc.tags; track tag) {
+                <span class="tag">#{{ tag }}</span>
+              }
+            }
+            @for (channel of row.channels; track channel) {
+              <span><app-icon [path]="icons[channel]" />{{ channels[channel] }}</span>
+            }
+          </span>
+        </button>
+        <div class="status">
+          @if (template()) {
+            <b>Préparation · {{ row.counts.preparation.total }}</b>
+            <span>Publication · {{ row.counts.publication.total }}</span>
+          } @else {
+            <b>{{ row.state }}</b><span>{{ row.date }}</span>
           }
-        </span>
-      </button>
-      <div class="status">
-        @if (template()) {
-          <b>Préparation · {{ row.counts.preparation.total }}</b>
-          <span>Publication · {{ row.counts.publication.total }}</span>
-        } @else {
-          <b>{{ row.state }}</b><span>{{ row.date }}</span>
-        }
-      </div>
-      @if (!template()) {
-        <div class="progress">
-          {{ row.done }}/{{ doc.steps.length }} étapes
-          @if (row.skipped) {
-            <small>dont {{ row.skipped }} passée{{ row.skipped > 1 ? 's' : '' }}</small>
-          }
-          <progress
-            [value]="row.done"
-            [max]="doc.steps.length || 1"
-            aria-label="Avancement"
-          ></progress>
         </div>
-      }
-      <div class="tools">
-        @if (template()) {
-          <button
-            class="nsd-button nsd-button--icon"
-            aria-label="Modifier le modèle"
-            (click)="open.emit(doc)"
-          >
-            <app-icon [path]="icons.mdiPencilOutline" />
-          </button>
-          <button class="nsd-button nsd-button--sm nsd-button--secondary" (click)="use.emit(doc)">
-            <app-icon [path]="icons.mdiCalendarPlus" />Utiliser
-          </button>
-        }
         @if (!template()) {
+          <div class="progress">
+            {{ row.done }}/{{ doc.steps.length }} étapes
+            @if (row.skipped) {
+              <small>dont {{ row.skipped }} passée{{ row.skipped > 1 ? 's' : '' }}</small>
+            }
+            <progress
+              [value]="row.done"
+              [max]="doc.steps.length || 1"
+              aria-label="Avancement"
+            ></progress>
+          </div>
+        }
+        <div class="tools">
+          @if (template()) {
+            <button
+              class="nsd-button nsd-button--icon"
+              aria-label="Modifier le modèle"
+              (click)="open.emit(doc)"
+            >
+              <app-icon [path]="icons.mdiPencilOutline" />
+            </button>
+            <button class="nsd-button nsd-button--sm nsd-button--secondary" (click)="use.emit(doc)">
+              <app-icon [path]="icons.mdiCalendarPlus" />Utiliser
+            </button>
+          }
+          @if (!template()) {
+            <button
+              class="nsd-button nsd-button--icon"
+              title="Enregistrer comme modèle"
+              aria-label="Enregistrer comme modèle"
+              (click)="convert.emit(doc)"
+            >
+              <app-icon [path]="icons.mdiFileDocumentMultipleOutline" />
+            </button>
+          }
           <button
             class="nsd-button nsd-button--icon"
-            title="Enregistrer comme modèle"
-            aria-label="Enregistrer comme modèle"
-            (click)="convert.emit(doc)"
+            title="Dupliquer"
+            aria-label="Dupliquer"
+            (click)="duplicate.emit(doc)"
           >
-            <app-icon [path]="icons.mdiFileDocumentMultipleOutline" />
+            <app-icon [path]="icons.mdiContentCopy" />
           </button>
-        }
-        <button
-          class="nsd-button nsd-button--icon"
-          title="Dupliquer"
-          aria-label="Dupliquer"
-          (click)="duplicate.emit(doc)"
-        >
-          <app-icon [path]="icons.mdiContentCopy" />
-        </button>
-        <button
-          class="nsd-button nsd-button--icon"
-          title="Historique"
-          aria-label="Historique"
-          (click)="history.emit(doc)"
-        >
-          <app-icon [path]="icons.mdiHistory" />
-        </button>
-        <button
-          class="nsd-button nsd-button--icon delete"
-          title="Supprimer"
-          aria-label="Supprimer"
-          (click)="remove.emit(doc)"
-        >
-          <app-icon [path]="icons.mdiDeleteOutline" />
-        </button>
-      </div>
-    </article>
+          <button
+            class="nsd-button nsd-button--icon"
+            title="Historique"
+            aria-label="Historique"
+            (click)="history.emit(doc)"
+          >
+            <app-icon [path]="icons.mdiHistory" />
+          </button>
+          <button
+            class="nsd-button nsd-button--icon delete"
+            title="Supprimer"
+            aria-label="Supprimer"
+            (click)="remove.emit(doc)"
+          >
+            <app-icon [path]="icons.mdiDeleteOutline" />
+          </button>
+        </div>
+      </article>
+    }
   }
 } @empty {
   <section>

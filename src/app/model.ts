@@ -1,6 +1,7 @@
 export type Channel = 'nexus' | 'youtube' | 'instagram' | 'tiktok' | 'other';
 export type FieldKind = 'text' | 'url' | 'video' | 'image' | 'file';
 export interface Field {
+  linkFrom?: string;
   id: string;
   label: string;
   kind: FieldKind;
@@ -11,6 +12,7 @@ export interface Field {
 export type Phase = 'preparation' | 'publication';
 export interface Step {
   phase: Phase;
+  dependsOn: string[];
   optional: boolean;
   skipped: boolean;
   id: string;

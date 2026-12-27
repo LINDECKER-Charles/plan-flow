@@ -1,6 +1,7 @@
 @let template = draft.kind === 'template';
 @let steps = draft.steps;
 @let done = completed;
+@let graph = this.graph;
 <div class="toolbar">
   <div class="topline">
     <button
@@ -38,7 +39,9 @@
 <fieldset class="workspace" [disabled]="saving()">
   <section class="summary" [class.only-title]="template" aria-label="Informations générales">
     <div class="title-row">
-      <app-icon-picker [document]="draft" (changed)="changed()" />
+      @if (!template) {
+        <app-icon-picker [document]="draft" (changed)="changed()" />
+      }
       <label>
         <span class="nsd-label">Titre {{ template ? 'du modèle' : 'de la publication' }}</span>
         <input
@@ -75,13 +78,13 @@
           </button>
         </div>
       </div>
+      <app-tags-editor
+        class="stretch"
+        [document]="draft"
+        [options]="tagOptions()"
+        (changed)="changed()"
+      />
     }
-    <app-tags-editor
-      class="stretch"
-      [document]="draft"
-      [options]="tagOptions()"
-      (changed)="changed()"
-    />
     <label class="notes">
       <span class="nsd-label">Notes</span>
       <textarea
@@ -110,7 +113,6 @@
         ></progress>
       }
       @for (group of groups; track group.phase) {
-        @let locked = group.phase === 'preparation' && preparationLocked;
         @let phaseLabel = phases[group.phase];
         <section class="phase" [attr.aria-label]="phaseLabel">
           <div class="phase-head">
@@ -118,12 +120,11 @@
             <span class="nsd-tabular nsd-subdued nsd-body-sm">
               {{ template ? group.items.length : group.count + ' / ' + group.items.length }}
             </span>
-            @if (group.items.length || locked) {
+            @if (group.items.length) {
               <button
                 class="nsd-button nsd-button--icon nsd-button--sm nsd-button--secondary"
                 [attr.aria-label]="'Ajouter une étape de ' + phaseLabel.toLowerCase()"
                 [title]="'Ajouter une étape de ' + phaseLabel.toLowerCase()"
-                [disabled]="locked"
                 (click)="addStep(group.phase)"
               >
                 <app-icon [path]="icons.add" />
@@ -134,6 +135,7 @@
             <ol>
               @for (step of group.items; track step.id) {
                 @let i = group.offset + $index;
+                @let count = graph.pending(step).length;
                 <li>
                   <button
                     class="step"
@@ -156,10 +158,18 @@
                         {{ channels[step.channel] }} ·
                         @if (template) {
                           {{ step.fields.length }} champ{{ step.fields.length > 1 ? 's' : '' }}
+                          @if (step.dependsOn.length) {
+                            · {{ step.dependsOn.length }} prérequis
+                          }
                         } @else if (step.done) {
                           Validée
                         } @else if (step.skipped) {
                           Passée
+                        } @else if (count) {
+                          <span class="blocked"
+                            ><app-icon [path]="icons.blocked" /> Bloquée ·
+                            {{ count }} prérequis</span
+                          >
                         } @else {
                           {{ progress(step) }}
                         }
@@ -172,7 +182,7 @@
                 </li>
               }
             </ol>
-          } @else if (!locked) {
+          } @else {
             <button
               class="nsd-button nsd-button--sm add-step"
               [attr.aria-label]="'Ajouter une étape de ' + phaseLabel.toLowerCase()"
@@ -181,11 +191,6 @@
               <app-icon [path]="icons.add" /> Ajouter une étape
             </button>
           }
-          @if (locked) {
-            <p class="nsd-body-sm nsd-subdued">
-              Rouvrez la première étape de publication pour ajouter une préparation.
-            </p>
-          }
         </section>
       }
     </section>
@@ -193,6 +198,8 @@
     @if (steps[active]; as step) {
       @let processed = handled(step);
       @let phase = phases[step.phase];
+      @let publishing = step.phase === 'publication';
+      @let pending = graph.pending(step).length;
       <section class="detail panel">
         <div class="panel-head">
           <div class="step-heading">
@@ -222,6 +229,8 @@
           </div>
         </div>
         @if (setup) {
+          @let candidates = graph.choices(step);
+          @let sources = graph.linkSources(step);
           <fieldset class="configuration" [disabled]="processed">
             <div class="settings">
               <label class="stretch">
@@ -241,8 +250,12 @@
                   [ngModel]="step.phase"
                   (ngModelChange)="changePhase(step, $event)"
                 >
-                  <option value="preparation" [disabled]="preparationLocked">Préparation</option>
-                  <option value="publication">Publication</option>
+                  <option value="preparation" [disabled]="graph.phaseConflict(step, 'preparation')">
+                    Préparation
+                  </option>
+                  <option value="publication" [disabled]="graph.phaseConflict(step, 'publication')">
+                    Publication
+                  </option>
                 </select>
               </label>
               <label class="optional-control">
@@ -257,14 +270,71 @@
                   }
                 </select>
               </label>
-              <label>
-                <span class="nsd-label">Preuve requise</span>
-                <select class="nsd-field" [(ngModel)]="step.proofKind" (ngModelChange)="changed()">
-                  <option value="url">Lien public</option>
-                  <option value="text">Texte</option>
-                </select>
-              </label>
+              @if (publishing) {
+                <label>
+                  <span class="nsd-label">Preuve requise</span>
+                  <select
+                    class="nsd-field"
+                    [(ngModel)]="step.proofKind"
+                    (ngModelChange)="connectionsChanged()"
+                  >
+                    <option value="url">Lien public</option>
+                    <option value="text">Texte</option>
+                  </select>
+                </label>
+              }
+              @if (graph.phaseConflict(step, publishing ? 'preparation' : 'publication')) {
+                <p class="nsd-body-sm nsd-subdued stretch">
+                  {{
+                    publishing
+                      ? 'Retirez les prérequis de publication avant de passer en préparation.'
+                      : 'Une préparation dépend de cette étape. Retirez ce lien pour changer de phase.'
+                  }}
+                </p>
+              }
             </div>
+            <section class="dependency-picker" aria-label="Prérequis">
+              <div class="panel-head">
+                <h4>
+                  Prérequis
+                  <span class="nsd-body-sm nsd-subdued"
+                    >· {{ step.dependsOn.length || 'Aucun' }}</span
+                  >
+                </h4>
+                @if (step.dependsOn.length && !processed) {
+                  <button
+                    class="nsd-button nsd-button--sm"
+                    (click)="step.dependsOn = []; connectionsChanged()"
+                  >
+                    Tout décocher
+                  </button>
+                }
+              </div>
+              @if (candidates.length) {
+                <p class="nsd-body-sm nsd-subdued">
+                  Cochez les étapes à valider ou à passer avant celle-ci.
+                </p>
+                <div class="choices">
+                  @for (candidate of candidates; track candidate.id) {
+                    <label [class.selected]="step.dependsOn.includes(candidate.id)">
+                      <input
+                        type="checkbox"
+                        [checked]="step.dependsOn.includes(candidate.id)"
+                        (change)="toggleDependency(step, candidate)"
+                      />
+                      <span
+                        >{{ steps.indexOf(candidate) + 1 }} ·
+                        {{ candidate.title || 'Nouvelle étape' }}</span
+                      >
+                    </label>
+                  }
+                </div>
+              } @else {
+                <p class="nsd-body-sm nsd-subdued">
+                  Aucune autre étape compatible. Cette étape est indépendante.
+                </p>
+              }
+            </section>
             <div class="fields">
               <div class="panel-head">
                 <h4 class="nsd-strong">Champs à remplir</h4>
@@ -291,7 +361,11 @@
                   </label>
                   <label class="kind">
                     <span class="nsd-label">Type</span>
-                    <select class="nsd-field" [(ngModel)]="field.kind" (ngModelChange)="changed()">
+                    <select
+                      class="nsd-field"
+                      [(ngModel)]="field.kind"
+                      (ngModelChange)="connectionsChanged()"
+                    >
                       @for (kind of kindKeys; track kind) {
                         <option [value]="kind">{{ kinds[kind] }}</option>
                       }
@@ -329,6 +403,23 @@
                       <app-icon [path]="icons.remove" />
                     </button>
                   }
+                  @if (sources.length && (field.kind === 'text' || field.kind === 'url')) {
+                    <label class="stretch link-source">
+                      <span class="nsd-label">Insérer automatiquement le lien de</span>
+                      <select
+                        class="nsd-field"
+                        [(ngModel)]="field.linkFrom"
+                        (ngModelChange)="changed()"
+                      >
+                        <option [ngValue]="undefined">Aucune insertion automatique</option>
+                        @for (source of sources; track source.id) {
+                          <option [ngValue]="source.id">
+                            {{ steps.indexOf(source) + 1 }} · {{ source.title }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
                 </div>
               }
               @if (step.fields.length) {
@@ -337,7 +428,13 @@
                   valeurs.
                 </p>
               } @else {
-                <p class="nsd-subdued">Seule la preuve sera demandée.</p>
+                <p class="nsd-subdued">
+                  {{
+                    publishing
+                      ? 'Seule la preuve sera demandée.'
+                      : 'Cette préparation peut être validée sans champ ni preuve.'
+                  }}
+                </p>
               }
             </div>
           </fieldset>
@@ -374,62 +471,119 @@
             </button>
           </div>
         } @else {
+          @if (step.dependsOn.length) {
+            <section class="dependencies" aria-label="Prérequis">
+              <div class="actions">
+                <strong class="nsd-body-sm" [class.blocked]="!template && pending">
+                  @if (!template && pending) {
+                    <app-icon [path]="icons.blocked" /> Bloquée · {{ pending }} prérequis à traiter
+                  } @else {
+                    Prérequis
+                  }
+                </strong>
+                @for (id of step.dependsOn; track id) {
+                  @if (graph.byId.get(id); as parent) {
+                    <button
+                      class="nsd-button nsd-button--sm"
+                      [class.pending]="!template && !handled(parent)"
+                      (click)="select(steps.indexOf(parent))"
+                      [attr.aria-label]="
+                        'Ouvrir ' +
+                        parent.title +
+                        (template
+                          ? ''
+                          : parent.done
+                            ? ' · Validée'
+                            : parent.skipped
+                              ? ' · Passée'
+                              : ' · À traiter')
+                      "
+                    >
+                      <app-icon
+                        [class.success]="parent.done"
+                        [path]="
+                          template
+                            ? icons.link
+                            : parent.done
+                              ? icons.done
+                              : parent.skipped
+                                ? icons.skipped
+                                : icons.blocked
+                        "
+                      />
+                      {{ parent.title || 'Nouvelle étape' }}
+                    </button>
+                  }
+                }
+              </div>
+            </section>
+          }
+          @let suggestions = links;
           @for (field of step.fields; track field.id) {
             <app-field-values
               [field]="field"
-              [links]="links"
+              [links]="suggestions"
+              [media]="publishing ? preparedMedia(field) : []"
               (changed)="changed()"
               (remove)="removeValue(field, $event)"
             />
           } @empty {
             <p class="nsd-subdued">Cette étape ne demande aucun champ supplémentaire.</p>
           }
-          @if (template) {
+          @if (template && publishing) {
             <p class="bottom nsd-subdued">
               Preuve à fournir pour valider ·
               {{ step.proofKind === 'url' ? 'Lien public' : 'Texte' }}
             </p>
-          } @else {
-            <div class="proof">
-              <label class="nsd-label" for="proof"
-                >{{ step.skipped ? 'Preuve en brouillon' : 'Preuve de ' + phase.toLowerCase() }} ·
-                {{ step.proofKind === 'url' ? 'Lien public' : 'Texte' }}</label
-              >
-              @if (step.proofKind === 'url') {
-                <div class="date">
-                  <input
+          } @else if (!template) {
+            @if (publishing) {
+              <div class="proof">
+                <label class="nsd-label" for="proof"
+                  >{{ step.skipped ? 'Preuve en brouillon' : 'Preuve de ' + phase.toLowerCase() }} ·
+                  {{ step.proofKind === 'url' ? 'Lien public' : 'Texte' }}</label
+                >
+                @if (step.proofKind === 'url') {
+                  <div class="date">
+                    <input
+                      id="proof"
+                      class="nsd-field"
+                      placeholder="https://…"
+                      [(ngModel)]="step.proof"
+                      (ngModelChange)="changed()"
+                    />
+                    @if (webUrl(step.proof.trim())) {
+                      <button
+                        class="nsd-button nsd-button--icon nsd-button--secondary"
+                        title="Ouvrir la preuve"
+                        aria-label="Ouvrir la preuve"
+                        (click)="visit(step.proof)"
+                      >
+                        <app-icon [path]="icons.open" />
+                      </button>
+                    }
+                  </div>
+                } @else {
+                  <textarea
                     id="proof"
                     class="nsd-field"
-                    placeholder="https://…"
+                    rows="2"
+                    placeholder="Référence ou confirmation de publication"
                     [(ngModel)]="step.proof"
                     (ngModelChange)="changed()"
-                  />
-                  @if (webUrl(step.proof.trim())) {
-                    <button
-                      class="nsd-button nsd-button--icon nsd-button--secondary"
-                      title="Ouvrir la preuve"
-                      aria-label="Ouvrir la preuve"
-                      (click)="visit(step.proof)"
-                    >
-                      <app-icon [path]="icons.open" />
-                    </button>
-                  }
-                </div>
-              } @else {
-                <textarea
-                  id="proof"
-                  class="nsd-field"
-                  rows="2"
-                  [placeholder]="
-                    step.phase === 'preparation'
-                      ? 'Indiquez ce qui a été préparé'
-                      : 'Référence ou confirmation de publication'
-                  "
-                  [(ngModel)]="step.proof"
-                  (ngModelChange)="changed()"
-                ></textarea>
-              }
-            </div>
+                  ></textarea>
+                }
+              </div>
+            } @else if (step.proof.trim()) {
+              <div class="proof legacy">
+                <span class="nsd-label">Preuve conservée</span>
+                @if (webUrl(step.proof.trim())) {
+                  <button class="nsd-button nsd-button--sm" (click)="visit(step.proof)">
+                    <app-icon [path]="icons.open" /> Ouvrir la preuve
+                  </button>
+                }
+                <p>{{ step.proof }}</p>
+              </div>
+            }
             <div class="bottom">
               @if (processed) {
                 <span class="result" [class.success]="step.done" [title]="step.doneAt ?? ''">
@@ -439,25 +593,25 @@
                 </span>
                 <button
                   class="nsd-button nsd-button--sm nsd-button--secondary"
-                  data-tooltip="Rouvrir cette étape et les suivantes sans perdre le contenu"
+                  data-tooltip="Rouvrir cette étape et celles qui en dépendent sans perdre le contenu"
                   (click)="reopen()"
                 >
                   <app-icon [path]="icons.undo" /> Rouvrir
                 </button>
               } @else {
                 <span class="nsd-body-sm nsd-subdued">{{
-                  active === done
-                    ? step.optional
+                  pending
+                    ? 'Vous pouvez préparer le contenu avant de traiter les prérequis.'
+                    : step.optional
                       ? 'Vous pouvez passer cette étape sans preuve.'
-                      : 'La validation enregistre la publication.'
-                    : 'Traitez d’abord l’étape ' +
-                      (done + 1) +
-                      '. Vous pouvez déjà préparer celle-ci.'
+                      : publishing
+                        ? 'La validation enregistre la publication.'
+                        : 'Aucune preuve requise pour la préparation.'
                 }}</span>
                 @if (step.optional) {
                   <button
                     class="nsd-button nsd-button--secondary"
-                    [disabled]="active !== done"
+                    [disabled]="!!pending"
                     data-tooltip="Passer sans preuve et enregistrer le contenu saisi"
                     (click)="submit('skip')"
                   >
@@ -466,8 +620,12 @@
                 }
                 <button
                   class="nsd-button nsd-button--primary"
-                  [disabled]="active !== done"
-                  data-tooltip="Valider avec la preuve et enregistrer"
+                  [disabled]="!!pending"
+                  [attr.data-tooltip]="
+                    publishing
+                      ? 'Valider avec la preuve et enregistrer'
+                      : 'Valider la préparation et enregistrer'
+                  "
                   (click)="submit('finish')"
                 >
                   <app-icon [path]="icons.finish" /> Valider l’étape

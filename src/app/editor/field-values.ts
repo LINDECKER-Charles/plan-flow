@@ -15,7 +15,7 @@ import { Icon } from '../icon';
 import { MediaPreview } from '../media-preview';
 import { openUrl, pickFiles } from '../ipc';
 import type { Field, Step } from '../model';
-import { requirement, webUrl } from './editor-state';
+import { containsLink, requirement, webUrl } from './editor-state';
 
 @Component({
   selector: 'app-field-values',
@@ -25,6 +25,7 @@ import { requirement, webUrl } from './editor-state';
 })
 export class FieldValues {
   readonly field = input.required<Field>();
+  readonly media = input<string[]>([]);
   readonly links = input<Step[]>([]);
   readonly changed = output<void>();
   readonly remove = output<number>();
@@ -44,10 +45,32 @@ export class FieldValues {
     open: mdiOpenInNew,
   };
 
+  fileName(value: string) {
+    return value.split(/[\\/]/).at(-1) || value;
+  }
+
+  reuse(value: string) {
+    const field = this.field();
+    const values = field.values.filter((v) => v.trim());
+    if (
+      values.some((v) => v.trim() === value) ||
+      (field.max !== null && values.length >= field.max)
+    )
+      return;
+    field.values = [...values, value];
+    this.error.set('');
+    this.changed.emit();
+  }
+
+  hasLink(link: string) {
+    return this.field().values.some((value) => containsLink(value, link));
+  }
+
   insert(index: number, link: string) {
     const field = this.field();
     const previous = field.values[index] ?? '';
-    if (previous.includes(link)) return;
+    link = link.trim();
+    if (!link || this.hasLink(link)) return;
     if (field.kind === 'url' && previous.trim()) return;
     this.setValue(index, previous.trim() ? previous.trimEnd() + '\n' + link : link);
   }

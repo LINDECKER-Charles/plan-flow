@@ -59,6 +59,7 @@ pub struct Step {
     pub proof: String,
     #[serde(default)]
     pub phase: String,
+    pub depends_on: Vec<String>,
     #[serde(default)]
     pub optional: bool,
     #[serde(default)]
@@ -76,6 +77,8 @@ pub struct Field {
     pub min: u32,
     pub max: Option<u32>,
     pub values: Vec<String>,
+    #[serde(default, rename = "linkFrom", skip_serializing_if = "Option::is_none")]
+    pub link_from: Option<String>,
 }
 #[derive(Debug, Serialize)]
 pub struct HistoryEntry {
@@ -94,8 +97,19 @@ fn ignore_frozen<'de, D: serde::Deserializer<'de>>(
 fn read_steps<'de, D: serde::Deserializer<'de>>(
     input: D,
 ) -> std::result::Result<Vec<Step>, D::Error> {
-    let mut steps = Vec::<Step>::deserialize(input)?;
-    for (index, step) in steps.iter_mut().enumerate() {
+    let values = Vec::<serde_json::Value>::deserialize(input)?;
+    let mut steps: Vec<Step> = Vec::with_capacity(values.len());
+    for (index, mut value) in values.into_iter().enumerate() {
+        // Only a missing key denotes the legacy sequence. An explicit [] is independent.
+        if let Some(fields) = value.as_object_mut() {
+            fields
+                .entry("dependsOn")
+                .or_insert_with(|| match steps.last() {
+                    Some(previous) => serde_json::json!([previous.id]),
+                    None => serde_json::json!([]),
+                });
+        }
+        let mut step: Step = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
         if step.phase.is_empty() {
             step.phase = if index == 0 && step.id == "04000000-0000-4000-8000-000000000004" {
                 "preparation"
@@ -104,10 +118,28 @@ fn read_steps<'de, D: serde::Deserializer<'de>>(
             }
             .into();
         }
+        steps.push(step);
     }
     Ok(steps)
 }
 
+impl Document {
+    fn clear_template_metadata(&mut self) {
+        if self.kind == "template" {
+            self.tags.clear();
+            self.icon = None;
+        }
+    }
+
+    fn from_body(body: &str) -> Result<Self> {
+        let mut doc: Self = serde_json::from_str(body)?;
+        doc.clear_template_metadata();
+        Ok(doc)
+    }
+}
+
+mod graph;
+mod links;
 mod validation;
 use validation::{nonempty, validate};
 #[cfg(test)]
@@ -133,9 +165,7 @@ fn read(conn: &Connection, id: &str) -> Result<Option<Document>> {
             row.get(0)
         })
         .optional()?;
-    json.map(|s| serde_json::from_str(&s))
-        .transpose()
-        .map_err(Error::from)
+    json.as_deref().map(Document::from_body).transpose()
 }
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
@@ -175,7 +205,7 @@ impl Store {
             .0
             .prepare("SELECT body FROM documents ORDER BY rowid DESC")?;
         stmt.query_map([], |r| r.get::<_, String>(0))?
-            .map(|s| Ok(serde_json::from_str(&s?)?))
+            .map(|s| Document::from_body(&s?))
             .collect()
     }
     pub fn history(&mut self, id: &str) -> Result<Vec<HistoryEntry>> {
@@ -193,17 +223,47 @@ impl Store {
             })?
             .collect::<rusqlite::Result<_>>()?)
     }
-    pub fn save(&mut self, mut doc: Document, actor: &str) -> Result<Document> {
+    pub fn save(&mut self, doc: Document, actor: &str) -> Result<Document> {
         check(nonempty(actor), "Auteur obligatoire")?;
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let previous = read(&tx, &doc.id)?;
+        let saved = Self::save_in(&tx, doc, actor, false)?;
+        tx.commit()?;
+        Ok(saved)
+    }
+
+    pub fn save_batch(&mut self, docs: Vec<Document>, actor: &str) -> Result<Vec<Document>> {
+        check(nonempty(actor), "Auteur obligatoire")?;
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut saved = Vec::with_capacity(docs.len());
+        let mut ids = std::collections::HashSet::new();
+        for doc in docs {
+            check(ids.insert(doc.id.clone()), "Document en double dans le lot")?;
+            saved.push(Self::save_in(&tx, doc, actor, true)?);
+        }
+        tx.commit()?;
+        Ok(saved)
+    }
+
+    fn save_in(
+        tx: &rusqlite::Transaction<'_>,
+        mut doc: Document,
+        actor: &str,
+        allow_relink: bool,
+    ) -> Result<Document> {
+        let previous = read(tx, &doc.id)?;
         let action = if let Some(old) = &previous {
             check(old.rev == doc.rev, "Conflit de révision")?;
 
             check(
-                old.kind == doc.kind && old.template_id == doc.template_id,
+                old.kind == doc.kind
+                    && (old.template_id == doc.template_id
+                        || (allow_relink
+                            && doc.kind == "publication"
+                            && doc.template_id.is_some())),
                 "Origine ou type modifié",
             )?;
             "update"
@@ -217,14 +277,18 @@ impl Store {
                     )?,
                 "Document supprimé ou révision invalide",
             )?;
-            if let Some(source) = &doc.template_id {
-                check(
-                    read(&tx, source)?.is_some_and(|s| s.kind == "template"),
-                    "Modèle introuvable",
-                )?;
-            }
             "create"
         };
+        if let Some(source) = &doc.template_id
+            && previous
+                .as_ref()
+                .is_none_or(|old| old.template_id != doc.template_id)
+        {
+            check(
+                read(tx, source)?.is_some_and(|s| s.kind == "template"),
+                "Modèle introuvable",
+            )?;
+        }
         let at = Utc::now().to_rfc3339();
         validate(&mut doc, previous.as_ref(), actor, &at)?;
         doc.rev += 1;
@@ -237,7 +301,6 @@ impl Store {
             "INSERT INTO history VALUES (?,?,?,?,?,?)",
             params![doc.id, doc.rev, actor, at, action, body],
         )?;
-        tx.commit()?;
         Ok(doc)
     }
     pub fn delete(&mut self, id: &str, rev: u64, actor: &str) -> Result<()> {

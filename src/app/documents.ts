@@ -6,6 +6,7 @@ export function empty(kind: Document['kind']): Document {
     title: kind === 'template' ? 'Première étape' : 'Publier',
     channel: 'other',
     phase: kind === 'template' ? 'preparation' : 'publication',
+    dependsOn: [],
     optional: false,
     skipped: false,
     proofKind: kind === 'template' ? 'text' : 'url',
@@ -34,6 +35,10 @@ export function duplicate(source: Document, kind: Document['kind']): Document {
   copy.id = crypto.randomUUID();
   copy.rev = 0;
   copy.kind = kind;
+  if (kind === 'template' || source.kind === 'template') {
+    copy.tags = [];
+    copy.icon = null;
+  }
   copy.scheduledAt = null;
   copy.templateId = kind === 'publication' && source.kind === 'template' ? source.id : null;
   copy.title = kind === source.kind ? source.title + ' (copie)' : '';

@@ -70,6 +70,20 @@ article {
   }
 }
 
+.phase-filter {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  button {
+    color: var(--nsd-text-subdued);
+    background: var(--nsd-surface-low);
+  }
+  button[aria-pressed='true'] {
+    color: var(--nsd-text-strong);
+    background: var(--nsd-surface-high);
+  }
+}
 .group-title {
   display: flex;
   align-items: center;
