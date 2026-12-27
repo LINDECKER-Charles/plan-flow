@@ -3,6 +3,9 @@ name = "plan-flow-core"
 edition.workspace = true
 version.workspace = true
 
+[features]
+test-edition = []
+
 [dependencies]
 dirs = "6"
 rusqlite = { version = "0.37", features = ["bundled"] }

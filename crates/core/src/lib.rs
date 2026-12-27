@@ -34,8 +34,18 @@ pub struct Document {
     pub title: String,
     pub notes: String,
     pub scheduled_at: Option<String>,
-    pub frozen: bool,
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(
+        default,
+        skip_serializing,
+        rename = "frozen",
+        deserialize_with = "ignore_frozen"
+    )]
+    _legacy_frozen: Option<bool>,
     pub template_id: Option<String>,
+    #[serde(deserialize_with = "read_steps")]
     pub steps: Vec<Step>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -47,6 +57,12 @@ pub struct Step {
     pub proof_kind: String,
     pub fields: Vec<Field>,
     pub proof: String,
+    #[serde(default)]
+    pub phase: String,
+    #[serde(default)]
+    pub optional: bool,
+    #[serde(default)]
+    pub skipped: bool,
     pub done: bool,
     pub done_by: Option<String>,
     pub done_at: Option<String>,
@@ -69,17 +85,46 @@ pub struct HistoryEntry {
     pub action: String,
 }
 
+fn ignore_frozen<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Option<bool>, D::Error> {
+    bool::deserialize(input).map(|_| None)
+}
+
+fn read_steps<'de, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<Vec<Step>, D::Error> {
+    let mut steps = Vec::<Step>::deserialize(input)?;
+    for (index, step) in steps.iter_mut().enumerate() {
+        if step.phase.is_empty() {
+            step.phase = if index == 0 && step.id == "04000000-0000-4000-8000-000000000004" {
+                "preparation"
+            } else {
+                "publication"
+            }
+            .into();
+        }
+    }
+    Ok(steps)
+}
+
 mod validation;
 use validation::{nonempty, validate};
 #[cfg(test)]
 mod tests;
 pub fn default_path() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("PLAN_FLOW_DB").filter(|p| !p.is_empty()) {
+    let (variable, directory) = if cfg!(feature = "test-edition") {
+        ("PLAN_FLOW_TEST_DB", "PlanFlowTest")
+    } else {
+        ("PLAN_FLOW_DB", "PlanFlow")
+    };
+    if let Some(path) = std::env::var_os(variable).filter(|p| !p.is_empty()) {
         return Ok(path.into());
     }
     Ok(dirs::data_local_dir()
         .ok_or(Error::Invalid("Dossier local introuvable"))?
-        .join("PlanFlow/plan-flow.sqlite3"))
+        .join(directory)
+        .join("plan-flow.sqlite3"))
 }
 pub struct Store(Connection);
 fn read(conn: &Connection, id: &str) -> Result<Option<Document>> {
@@ -156,12 +201,12 @@ impl Store {
         let previous = read(&tx, &doc.id)?;
         let action = if let Some(old) = &previous {
             check(old.rev == doc.rev, "Conflit de révision")?;
-            check(!old.frozen, "Modèle figé")?;
+
             check(
                 old.kind == doc.kind && old.template_id == doc.template_id,
                 "Origine ou type modifié",
             )?;
-            if doc.frozen { "freeze" } else { "update" }
+            "update"
         } else {
             check(
                 doc.rev == 0
@@ -174,8 +219,8 @@ impl Store {
             )?;
             if let Some(source) = &doc.template_id {
                 check(
-                    read(&tx, source)?.is_some_and(|s| s.frozen),
-                    "Modèle figé introuvable",
+                    read(&tx, source)?.is_some_and(|s| s.kind == "template"),
+                    "Modèle introuvable",
                 )?;
             }
             "create"
@@ -214,12 +259,12 @@ impl Store {
     }
     pub fn instantiate(&mut self, id: &str, actor: &str) -> Result<Document> {
         let mut doc = read(&self.0, id)?.ok_or(Error::Invalid("Modèle absent"))?;
-        check(doc.frozen, "Modèle non figé")?;
+        check(doc.kind == "template", "Modèle attendu")?;
         doc.template_id = Some(doc.id);
         doc.id = uuid::Uuid::new_v4().to_string();
         doc.rev = 0;
         doc.kind = "publication".into();
-        doc.frozen = false;
+
         self.save(doc, actor)
     }
 }

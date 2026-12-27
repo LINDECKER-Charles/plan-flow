@@ -39,12 +39,31 @@ fn ordering_and_evidence() -> Result<()> {
     Ok(())
 }
 #[test]
-fn immutable_and_independent() -> Result<()> {
+fn editable_and_independent() -> Result<()> {
     let mut db = store()?;
-    let source = db.list()?.remove(0);
-    assert!(source.frozen);
-    assert!(db.save(source.clone(), "editor").is_err());
+    let mut source = db.list()?.remove(0);
+    source.icon = Some("/folder/test.png".into());
+    source.tags = vec![" Été ".into(), "été".into(), "".into()];
+    source = db.save(source, "editor")?;
+    assert_eq!(source.tags, ["Été"]);
+    let mut legacy = serde_json::to_value(&source)?;
+    legacy["frozen"] = true.into();
+    for step in legacy["steps"].as_array_mut().unwrap() {
+        for key in ["phase", "optional", "skipped"] {
+            step.as_object_mut().unwrap().remove(key);
+        }
+    }
+    db.0.execute("UPDATE documents SET body=?", [legacy.to_string()])?;
+    assert_eq!(db.list()?, vec![source.clone()]);
+    assert!(serde_json::to_value(&source)?.get("frozen").is_none());
     let mut copy = db.instantiate(&source.id, "agent")?;
+    assert_eq!(copy.icon, source.icon);
+    assert_eq!(copy.tags, source.tags);
+    source.steps.clear();
+    source.icon = None;
+    let source = db.save(source, "editor")?;
+    assert!(db.instantiate(&source.id, "agent")?.steps.is_empty());
+    assert_eq!(read(&db.0, &copy.id)?, Some(copy.clone()));
     db.delete(&source.id, source.rev, "editor")?;
     copy.title = "Custom".into();
     assert_eq!(db.save(copy, "editor")?.rev, 2);
@@ -107,5 +126,32 @@ fn media_and_public_proof() -> Result<()> {
     }
     doc.steps[0].proof = "https://example.org".into();
     db.save(doc, "agent")?;
+    Ok(())
+}
+#[test]
+fn phases_and_optional_evidence() -> Result<()> {
+    let mut db = store()?;
+    let mut doc = publication()?;
+    doc.steps[1].phase = "preparation".into();
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.steps[0].phase = "preparation".into();
+    doc.steps[0].optional = true;
+    doc.steps[0].done = true;
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.steps[0].skipped = true;
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.steps[0].done = false;
+    doc.steps[1].done = true;
+    doc.icon = Some("relative.png".into());
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.tags = vec!["a".repeat(49)];
+    doc.icon = None;
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.tags = (0..33).map(|i| i.to_string()).collect();
+    assert!(db.save(doc.clone(), "editor").is_err());
+    doc.tags.clear();
+    let saved = db.save(doc, "editor")?;
+    assert_eq!(saved.steps[0].done_by.as_deref(), Some("editor"));
+    assert!(saved.steps[0].done_at.is_some());
     Ok(())
 }

@@ -9,6 +9,7 @@ fn agent_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     let run = |args: &[&str], input: Value| -> Result<Value, Box<dyn std::error::Error>> {
         let mut child = Command::new(env!("CARGO_BIN_EXE_plan-flow-cli"))
             .env("PLAN_FLOW_DB", &db)
+            .env("PLAN_FLOW_TEST_DB", &db)
             .args(["--actor", "Claude"])
             .args(args)
             .stdin(Stdio::piped())
@@ -43,6 +44,24 @@ fn agent_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
         run(&["reopen", "p", "2", "a"], Value::Null)?["steps"][0]["done"],
         false
     );
+    assert!(run(&["skip", "q", "1", "a"], Value::Null).is_err());
+    let mut optional = run(&["get", "q"], Value::Null)?;
+    optional["steps"][0]["optional"] = json!(true);
+    run(&["save"], optional)?;
+    let skipped = run(&["skip", "q", "2", "a"], Value::Null)?;
+    assert_eq!(skipped["steps"][0]["doneBy"], "Claude");
+    assert_eq!(skipped["steps"][0]["done"], false);
+    assert_eq!(skipped["steps"][0]["skipped"], true);
+    assert_eq!(
+        run(&["due", "2026-12-27T14:35"], Value::Null)?
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let reopened = run(&["reopen", "q", "3", "a"], Value::Null)?;
+    assert_eq!(reopened["steps"][0]["skipped"], false);
+    assert!(reopened["steps"][0]["doneAt"].is_null());
     std::fs::remove_file(db)?;
     Ok(())
 }

@@ -5,7 +5,6 @@
   "title": "Publication d’un mod",
   "notes": "Préparer les visuels et les vidéos avant le jour J. Publier d’abord sur Nexus Mods, puis insérer son lien dans la description de chaque vidéo. Terminer en ajoutant la vidéo YouTube à la fiche Nexus et contrôler les liens publics.",
   "scheduledAt": null,
-  "frozen": true,
   "templateId": null,
   "steps": [
     {
@@ -34,7 +33,10 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "preparation",
+      "optional": false,
+      "skipped": false
     },
     {
       "id": "04000000-0000-4000-8000-000000000007",
@@ -62,7 +64,10 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "publication",
+      "optional": false,
+      "skipped": false
     },
     {
       "id": "04000000-0000-4000-8000-000000000010",
@@ -90,7 +95,10 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "publication",
+      "optional": false,
+      "skipped": false
     },
     {
       "id": "04000000-0000-4000-8000-000000000013",
@@ -118,7 +126,10 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "publication",
+      "optional": false,
+      "skipped": false
     },
     {
       "id": "04000000-0000-4000-8000-000000000016",
@@ -146,7 +157,10 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "publication",
+      "optional": false,
+      "skipped": false
     },
     {
       "id": "04000000-0000-4000-8000-000000000018",
@@ -166,7 +180,10 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "publication",
+      "optional": false,
+      "skipped": false
     },
     {
       "id": "04000000-0000-4000-8000-000000000019",
@@ -177,7 +194,12 @@
       "proof": "",
       "done": false,
       "doneAt": null,
-      "doneBy": null
+      "doneBy": null,
+      "phase": "publication",
+      "optional": false,
+      "skipped": false
     }
-  ]
+  ],
+  "tags": [],
+  "icon": null
 }
