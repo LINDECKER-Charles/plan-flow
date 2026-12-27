@@ -26,7 +26,8 @@
       "csp": {
         "default-src": "'self'",
         "connect-src": "'self' ipc: http://ipc.localhost",
-        "img-src": "'self' data:",
+        "img-src": "'self' data: http: https: planmedia:",
+        "media-src": "http: https: planmedia:",
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self'",
         "object-src": "'none'",
