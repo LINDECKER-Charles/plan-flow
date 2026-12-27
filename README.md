@@ -1,6 +1,6 @@
 # Plan Flow
 
-Préparez vos publications, placez-les sur un calendrier et gardez une preuve de chaque étape. Plan Flow fonctionne localement sur Windows. Un humain et un agent externe peuvent travailler sur les mêmes données.
+Préparez vos publications, placez-les sur un calendrier et conservez les preuves de mise en ligne. Plan Flow fonctionne localement sur Windows. Un humain et un agent externe peuvent travailler sur les mêmes données.
 
 [**Télécharger la version Windows x64**](https://github.com/LINDECKER-Charles/plan-flow/releases/latest) · [Guide des agents](docs/cli.md) · [Développement](CONTRIBUTING.md)
 
@@ -11,14 +11,18 @@ Préparez vos publications, placez-les sur un calendrier et gardez une preuve de
 1. Cliquez sur **Planifier** dans le calendrier ou sur **Préparer un brouillon** pour commencer sans date.
 2. Choisissez **Publication d’un mod** ou une publication vierge. Donnez-lui un titre. L’heure initiale de 18 h est modifiable et suit l’heure locale du PC.
 3. Renseignez les champs dans l’ordre qui vous convient. Les fichiers restent à leur emplacement. **Enregistrer** conserve aussi les préparations incomplètes.
-4. Le jour venu, validez les étapes dans l’ordre. Joignez le lien public ou le texte demandé. Après validation, les liens des étapes précédentes peuvent être insérés dans les descriptions.
-5. Pour corriger une validation, cliquez sur **Rouvrir**. Les étapes suivantes repassent en attente et leurs preuves restent consultables. L’historique indique les auteurs et les dates de modification.
+4. Validez les préparations dès que leurs champs et prérequis sont prêts, sans fournir de preuve. Pour une publication effectuée, joignez le lien public ou le texte demandé.
+5. Pour corriger une validation, cliquez sur **Rouvrir**. Seules l’étape rouverte et les étapes qui en dépendent repassent en attente. Les preuves restent consultables. L’historique indique les auteurs et les dates de modification.
 
 Pour déplacer une publication, glissez sa carte sur un autre jour du calendrier. Son heure est conservée. Un brouillon peut être déposé directement sur une date. Vous pouvez aussi modifier la date et l’heure dans la fiche.
 
 ## Retrouver ses publications
 
-Dans la fiche, entrez un ou plusieurs **Tags** avec Entrée ou une virgule. Les tags existants sont proposés pendant la saisie. Dans **Publications**, cliquez sur le bouton **Grouper par tag** à côté du filtre. Une publication rattachée à deux groupes apparaît dans chacun et reste une seule fiche. Les publications sans tag disposent de leur propre groupe. Le filtre **Tous les tags** est partagé avec le calendrier. Quand un tag est sélectionné, une nouvelle publication le reprend automatiquement.
+Dans **Publications → Suivi**, chaque ligne correspond à une publication. Cliquez sur une case pour ouvrir directement l’étape. Utilisez le filtre **Nexus publié · à compléter** pour repérer les mods en ligne dont les autres tâches restent à vérifier. Les boutons **Préparation** et **Publication** permettent de se concentrer sur une phase.
+
+![Comparaison des étapes sur des fiches de démonstration](docs/screenshots/suivi.png)
+
+Les tags et l’icône du calendrier sont propres à chaque publication. Dans la fiche, entrez un ou plusieurs **Tags** avec Entrée ou une virgule. Les tags existants sont proposés pendant la saisie. Dans **Publications**, cliquez sur le bouton **Grouper par tag** à côté du filtre. Une publication rattachée à deux groupes apparaît dans chacun et reste une seule fiche. Les publications sans tag disposent de leur propre groupe. Le filtre **Tous les tags** est partagé avec le calendrier. Quand un tag est sélectionné, une nouvelle publication le reprend automatiquement.
 
 ![Publications fictives regroupées par tag](docs/screenshots/tags.png)
 
@@ -32,11 +36,13 @@ La lecture dépend des formats pris en charge par WebView2. L’aperçu d’une 
 
 Dans **Modèles**, ouvrez le modèle à modifier ou créez le vôtre. Tous les modèles restent éditables, même ceux qui étaient figés dans la version 0.1. Les changements s’appliquent aux futures publications. Les fiches déjà créées gardent leurs propres étapes, contenus et preuves.
 
-Dans les **Réglages** d’une étape, choisissez **Préparation** ou **Publication**. La préparation vient en premier. Cochez **Étape facultative** pour autoriser le bouton **Passer**. Ce bouton enregistre le choix et son auteur, sans exiger de preuve. Une étape facultative réalisée se valide avec une preuve comme une étape obligatoire.
+Dans les **Réglages** d’une étape, choisissez **Préparation** ou **Publication**. Sous **Prérequis**, cochez les étapes dont la réalisation est nécessaire. Par exemple, la vidéo YouTube peut débloquer à la fois le Reel et les miniatures. Sans prérequis, les deux tâches peuvent être traitées indépendamment. L’ordre visuel reste libre dans chaque phase. Les anciennes fiches conservent leur enchaînement initial. Cochez **Étape facultative** pour autoriser le bouton **Passer**. Ce bouton enregistre le choix et son auteur, sans exiger de preuve. Le passage explicite débloque la suite. Les étapes facultatives réalisées suivent les mêmes règles de preuve que les autres étapes de leur phase.
+
+Sur un champ de texte ou de lien d’une publication, **Insérer automatiquement le lien de** permet de choisir une étape de publication préalable avec une preuve URL. Une fois la preuve enregistrée, Plan Flow ajoute le lien au brouillon de description s’il manque. L’agent ou l’humain reste responsable de la mise en ligne sur la plateforme.
 
 Choisissez les canaux, réordonnez les étapes et ajoutez des champs de texte, de lien, d’image, de vidéo ou de fichier. Saisissez les contenus à reprendre par défaut. Un minimum de 0 rend un champ facultatif. Pour exiger trois images, fixez les deux bornes à 3. Laissez le maximum vide pour une collection de taille libre.
 
-Pour conserver une variante, dupliquez le modèle ou utilisez **Enregistrer comme modèle** sur une publication. Cette opération conserve les valeurs des champs et retire les preuves et les validations.
+Pour conserver une variante, dupliquez le modèle ou utilisez **Enregistrer comme modèle** sur une publication. Cette opération conserve les valeurs des champs et retire les preuves, les validations, les tags et l’icône.
 
 ## Claude, Codex et autres agents
 

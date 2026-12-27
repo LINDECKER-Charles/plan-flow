@@ -17,10 +17,11 @@ $publication | ConvertTo-Json -Depth 20 | & $cli @options save
 
 - `list` renvoie les documents et `get ID` un document complet.
 - `save` lit un document entier sur stdin. Pour préparer ou corriger, partir de la dernière réponse, modifier les champs souhaités et conserver la révision. En cas de conflit, relire et réappliquer les changements. Chaque succès renvoie le document avec sa nouvelle révision.
+- `save-batch` reçoit un tableau JSON de documents complets et renvoie le tableau des révisions enregistrées. Les contrôles de `save` s’appliquent à tout le lot. Un seul échec annule la transaction entière. Pour appliquer un modèle à des publications existantes, fournir la structure complète des étapes à conserver et le nouvel identifiant `templateId`. Placer un nouveau modèle avant ses publications dans le tableau. La CLI ne remplace ni ne fusionne les étapes automatiquement.
 - `instantiate ID` copie un modèle en publication indépendante. Chaque modèle reste modifiable. Les modifications et la suppression du modèle préservent les copies existantes. L’ancien champ `frozen` est ignoré en entrée et omis en sortie.
-- `complete ID REV STEP` attend une chaîne JSON sur stdin avec la preuve réelle, par exemple une URL publique entre guillemets. STEP désigne l’identifiant de l’étape. Vérifier la publication avant de valider. Le moteur vérifie la syntaxe HTTP(S) ou la présence de texte. Il ne consulte aucun service distant.
+- `complete ID REV STEP` valide une préparation sans entrée standard. Pour une étape de publication, la commande attend une chaîne JSON sur stdin avec la preuve réelle, par exemple une URL publique entre guillemets. STEP désigne l’identifiant de l’étape. Vérifier la publication avant de valider. Le moteur vérifie la syntaxe HTTP(S) ou la présence de texte. Il ne consulte aucun service distant.
 - `skip ID REV STEP` passe explicitement une étape facultative sans exiger de preuve ni de valeurs minimales. Le moteur renseigne `skipped: true`, `done: false`, `doneBy` et `doneAt`.
-- `reopen ID REV STEP` rouvre cette étape et les suivantes en réinitialisant `done` et `skipped` et en conservant les preuves en brouillon.
+- `reopen ID REV STEP` rouvre cette étape et toutes ses dépendantes directes et indirectes en réinitialisant `done` et `skipped` et en conservant les preuves en brouillon.
 - `history ID` renvoie les révisions par ordre décroissant avec date UTC, auteur et opération. `delete ID REV` supprime le document de la liste. L’historique SQLite conserve les versions antérieures.
 
 Pour créer un modèle, envoyer à `save` ce document en remplaçant son identifiant par un UUID neuf. Pour créer directement une publication, choisir `kind: "publication"`.
@@ -30,7 +31,7 @@ Pour créer un modèle, envoyer à `save` ce document en remplaçant son identif
   "id":"a8727ada-bacc-4b79-b416-4ca348ecf9e3","rev":0,"kind":"template",
   "title":"Annonce","notes":"","scheduledAt":null,"tags":["Mod"],"icon":null,"templateId":null,
   "steps":[{
-    "phase":"publication","optional":false,"skipped":false,
+    "phase":"publication","dependsOn":[],"optional":false,"skipped":false,
     "id":"post","title":"Publier","channel":"other","proofKind":"url",
     "fields":[{"id":"caption","label":"Légende","kind":"text","min":1,"max":1,"values":[]}],
     "proof":"","done":false,"doneBy":null,"doneAt":null
@@ -38,9 +39,15 @@ Pour créer un modèle, envoyer à `save` ce document en remplaçant son identif
 }
 ```
 
-Les modèles et publications acceptent une liste `tags` (vide par défaut) modifiable avec `save` et copiée à la création. Le moteur retire les espaces aux extrémités, ignore les entrées vides et conserve la première graphie de chaque tag sans distinguer la casse. Limite de 32 tags de 48 caractères chacun.
+Seules les publications acceptent une liste `tags` et une image `icon`. Le moteur ignore les valeurs correspondantes sur les modèles. Le moteur retire les espaces aux extrémités, ignore les entrées vides et conserve la première graphie de chaque tag sans distinguer la casse. Limite de 32 tags de 48 caractères chacun.
 
-`scheduledAt` accepte une date locale `YYYY-MM-DDTHH:mm`. Canaux disponibles : `nexus`, `youtube`, `instagram`, `tiktok`, `other`. Les preuves sont de type `url` ou `text`. Les champs acceptent `text`, `url`, `video`, `image`, `file`. La validation porte sur le format des références de médias. Aucun fichier n’est ouvert ni copié. Les bornes comptent les valeurs, avec minimum 0 pour un champ facultatif et maximum null pour une liste illimitée. Les étapes de préparation (`phase: "preparation"`) précèdent celles de publication (`phase: "publication"`). Traiter les étapes dans l’ordre avec `complete` ou, si `optional` vaut vrai, `skip`. Une étape facultative effectuée exige aussi une preuve. Les anciens documents prennent par défaut la phase publication, sauf l’étape standard des illustrations en première position qui passe en préparation. Les indicateurs `optional` et `skipped` valent faux par défaut. L’icône du calendrier (`icon`) accepte une référence d’image ou null et se copie avec le modèle. Le moteur renseigne l’auteur et la date de validation.
+`scheduledAt` accepte une date locale `YYYY-MM-DDTHH:mm`. Canaux disponibles : `nexus`, `youtube`, `instagram`, `tiktok`, `other`. Les preuves sont de type `url` ou `text`. Les champs acceptent `text`, `url`, `video`, `image`, `file`. La validation porte sur le format des références de médias. Aucun fichier n’est ouvert ni copié. Les bornes comptent les valeurs, avec minimum 0 pour un champ facultatif et maximum null pour une liste illimitée. Les étapes de préparation (`phase: "preparation"`) précèdent celles de publication (`phase: "publication"`). Pour traiter une étape, utiliser `complete` ou, si `optional` vaut vrai, `skip`. Une préparation ne demande aucune preuve, mais ses champs requis restent obligatoires pour la valider. Les anciens documents prennent par défaut la phase publication, sauf l’étape standard des illustrations en première position qui passe en préparation. Les indicateurs `optional` et `skipped` valent faux par défaut. L’icône du calendrier (`icon`) accepte une référence d’image ou null. Le moteur renseigne l’auteur et la date de validation.
+
+## Dépendances et liens croisés
+
+Chaque étape porte `dependsOn`, un tableau des identifiants de ses prérequis. Une liste vide signifie que l’étape est indépendante. L’omission de la clé dans un ancien document reconstitue la séquence historique en prenant l’étape précédente. Pour déterminer les tâches disponibles, sélectionner les étapes non traitées dont chaque prérequis est validé ou explicitement passé. Le moteur rejette les cycles, doublons, références absentes et dépendances d’une préparation envers une publication.
+
+Pour préremplir une description YouTube, créer un champ `{"id":"caption","label":"Description","kind":"text","min":1,"max":1,"values":[],"linkFrom":"nexus"}`. L’étape `nexus` doit être un prérequis direct ou indirect de publication avec une preuve URL. Le moteur complète le brouillon local quand la preuve est validée. Un champ `url` peut aussi utiliser cette option. Conserver les liens lors de la révision des descriptions. Vérifier séparément ce qui a réellement été publié.
 
 ## Échéances et contrôles
 
