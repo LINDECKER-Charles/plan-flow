@@ -6,11 +6,11 @@ Sous Windows, installer les outils de compilation Visual Studio C++, WebView2, r
 npm install --global (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
 npm ci
 rustup toolchain install
-$env:PLAN_FLOW_DB = Join-Path $env:TEMP 'plan-flow-dev.sqlite3'
+$env:PLAN_FLOW_TEST_DB = Join-Path $env:TEMP 'plan-flow-dev.sqlite3'
 npm run desktop
 ```
 
-La variable isole les données de développement pour cette session. Utiliser `npm start` pour travailler sur l’interface dans un navigateur. Les règles de validation et de persistance sont dans `crates/core`. L’interface Tauri et la [CLI](docs/cli.md) les partagent.
+La commande de développement lance **Plan Flow Test**. Son identifiant Windows, sa fenêtre, son instance unique et sa base sont distincts de Plan Flow. Par défaut, la base de test est `%LOCALAPPDATA%\PlanFlowTest\plan-flow.sqlite3`. La variable `PLAN_FLOW_TEST_DB` remplace ce chemin dans l’édition de test, qui ignore `PLAN_FLOW_DB`. Utiliser `npm start` pour travailler sur l’interface dans un navigateur. Les règles de validation et de persistance sont dans `crates/core`. L’interface Tauri et la [CLI](docs/cli.md) les partagent.
 
 Avant une demande de fusion, exécuter les contrôles de la [CI Windows](.github/workflows/ci.yml). Construire l’interface avant les contrôles Rust pour que Tauri puisse l’intégrer.
 
@@ -29,5 +29,15 @@ Décrire le scénario vérifié et joindre une capture pour les changements visu
 
 ## Vérifier la fenêtre Windows
 
-Avec Python 3 et le paquet Python Playwright, lancer `python scripts/test-desktop.py` après la compilation. Le test démarre l'exécutable dans une WebView2 et une base temporaires distinctes. Les captures et la base fictive restent sous `artifacts/`, ignoré par Git. Il ne publie rien en ligne.
-Avec le paquet Python pywinauto, définir aussi `$env:TEST_NATIVE_PICKER = "1"` pour tester la sélection de fichiers dans la boîte de dialogue Windows.
+Construire l’édition isolée avec `npm run build:test`. Les exécutables `plan-flow-test.exe` et `plan-flow-test-cli.exe` se trouvent dans `artifacts/Plan Flow Test/`. Cette étape utilise `target/verification/` et laisse l’installateur de production intact.
+
+Avec Python 3 et le paquet Playwright, lancer `python scripts/test-desktop.py`. Le script utilise uniquement cette édition, une base fictive et un profil WebView2 temporaire. Garder l’édition de test fermée avant le lancement. L’édition de travail peut rester ouverte. Les captures restent dans `artifacts/`, ignoré par Git. Aucune publication en ligne.
+
+Pour inclure le sélecteur natif (pywinauto), la lecture d’une mire MP4 muette (imageio-ffmpeg) et le cycle de vie Windows (pywin32), exécuter les commandes suivantes.
+
+```powershell
+$env:TEST_NATIVE_PICKER = '1'
+$env:TEST_VIDEO = '1'
+$env:TEST_TRAY = '1'
+python scripts/test-desktop.py
+```
