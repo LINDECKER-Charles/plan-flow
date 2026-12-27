@@ -1,0 +1,38 @@
+export type Channel = 'nexus' | 'youtube' | 'instagram' | 'tiktok' | 'other';
+export type FieldKind = 'text' | 'url' | 'video' | 'image' | 'file';
+export interface Field {
+  id: string;
+  label: string;
+  kind: FieldKind;
+  min: number;
+  max: number | null;
+  values: string[];
+}
+export interface Step {
+  id: string;
+  title: string;
+  channel: Channel;
+  proofKind: 'url' | 'text';
+  fields: Field[];
+  proof: string;
+  done: boolean;
+  doneBy: string | null;
+  doneAt: string | null;
+}
+export interface Document {
+  id: string;
+  rev: number;
+  kind: 'template' | 'publication';
+  title: string;
+  notes: string;
+  scheduledAt: string | null;
+  frozen: boolean;
+  templateId: string | null;
+  steps: Step[];
+}
+export interface HistoryEntry {
+  rev: number;
+  actor: string;
+  at: string;
+  action: string;
+}

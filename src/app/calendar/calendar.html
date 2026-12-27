@@ -1,0 +1,158 @@
+<header>
+  <h2 aria-live="polite">{{ month() }}</h2>
+  <div class="nav">
+    <button
+      class="nsd-button nsd-button--secondary nsd-button--icon"
+      aria-label="Mois précédent"
+      (click)="navigate(-1)"
+    >
+      <app-icon [path]="icons.mdiChevronLeft" />
+    </button>
+    <button
+      class="nsd-button nsd-button--secondary nsd-button--icon"
+      aria-label="Mois suivant"
+      (click)="navigate(1)"
+    >
+      <app-icon [path]="icons.mdiChevronRight" />
+    </button>
+    <button class="nsd-button nsd-button--secondary" (click)="goToday()">Aujourd’hui</button>
+  </div>
+  <button class="nsd-button nsd-button--primary" (click)="create.emit(day())">
+    <app-icon [path]="icons.mdiPlus" /> Planifier
+  </button>
+</header>
+
+<div class="layout">
+  <section>
+    <div class="summary">
+      <span
+        ><b>{{ summary().pending }}</b> À préparer</span
+      >
+      <span class="complete"
+        ><b>{{ summary().complete }}</b> Terminées</span
+      >
+    </div>
+    <div class="grid" [style.--weeks]="days().length / 7">
+      @for (name of weekdays; track name) {
+        <div class="weekday">{{ name }}</div>
+      }
+      @for (cell of days(); track cell.date) {
+        <div
+          class="cell"
+          [class.outside]="cell.outside"
+          [class.selected]="day() === cell.date"
+          [class.over]="over() === cell.date"
+          (dragover)="hover($event, cell.date)"
+          (drop)="drop($event, cell.date)"
+        >
+          <button
+            class="date"
+            (click)="dayChange.emit(cell.date)"
+            [attr.aria-label]="cell.label"
+            [attr.aria-pressed]="day() === cell.date"
+            [attr.aria-current]="today() === cell.date ? 'date' : null"
+          >
+            <span>{{ cell.number }}</span>
+          </button>
+          <button
+            class="quick"
+            [attr.aria-label]="'Planifier le ' + cell.label"
+            (click)="create.emit(cell.date)"
+          >
+            <app-icon [path]="icons.mdiPlus" />
+          </button>
+          @if (cell.items.length) {
+            <button class="count" (click)="dayChange.emit(cell.date)">
+              {{ cell.items.length }}
+            </button>
+          }
+          @for (item of cell.items.slice(0, 2); track item.doc.id) {
+            <button
+              class="event"
+              [class.single]="cell.items.length === 1"
+              [class.complete]="item.complete"
+              draggable="true"
+              (dragstart)="start($event, item.doc)"
+              (dragend)="end()"
+              (click)="open.emit(item.doc)"
+              [title]="item.time + ' · ' + item.doc.title"
+            >
+              <strong
+                >{{ item.time }}
+                @if (cell.items.length === 1) {
+                  <small>{{ item.done }}/{{ item.doc.steps.length }}</small>
+                }
+              </strong>
+              <span>{{ item.doc.title }}</span>
+            </button>
+          }
+          @if (cell.items.length > 2) {
+            <button class="more" (click)="dayChange.emit(cell.date)">
+              + {{ cell.items.length - 2 }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </section>
+  <aside>
+    <article>
+      <h3>
+        <span>{{ label() }}</span>
+      </h3>
+      @for (item of selected(); track item.doc.id) {
+        <button
+          class="entry"
+          draggable="true"
+          (dragstart)="start($event, item.doc)"
+          (dragend)="end()"
+          [class.complete]="item.complete"
+          (click)="open.emit(item.doc)"
+        >
+          <span class="meta"
+            ><strong>{{ item.time }}</strong
+            >{{ item.done }}/{{ item.doc.steps.length }} étapes</span
+          >
+          <strong>{{ item.doc.title }}</strong>
+          <span class="channels">
+            @for (channel of item.channels; track channel) {
+              <span [title]="names[channel]"
+                ><app-icon [path]="icons[channel]" />{{ names[channel] }}</span
+              >
+            }
+          </span>
+        </button>
+      } @empty {
+        <div class="empty">
+          <app-icon [path]="icons.mdiCalendarBlankOutline" />Aucune publication prévue
+        </div>
+      }
+      <button class="add" (click)="create.emit(day())">
+        <app-icon [path]="icons.mdiPlus" />Ajouter une publication
+      </button>
+    </article>
+    <article>
+      <h3>
+        <app-icon [path]="icons.mdiCalendarClock" />À planifier <small>{{ drafts().length }}</small>
+      </h3>
+      @for (item of drafts(); track item.doc.id) {
+        <div class="draft" draggable="true" (dragstart)="start($event, item.doc)" (dragend)="end()">
+          <button (click)="open.emit(item.doc)">{{ item.doc.title }}</button>
+          <button
+            class="nsd-button nsd-button--icon"
+            (click)="schedule(item.doc, day())"
+            [title]="'Placer le ' + label()"
+            [attr.aria-label]="'Placer ' + item.doc.title + ' le ' + label()"
+          >
+            <app-icon [path]="icons.mdiCalendarPlus" />
+          </button>
+        </div>
+      } @empty {
+        <p>Préparez vos contenus avant de fixer une date.</p>
+      }
+      <button class="add" (click)="draft.emit()">
+        <app-icon [path]="icons.mdiPlus" />Préparer un brouillon
+      </button>
+    </article>
+  </aside>
+</div>

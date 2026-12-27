@@ -1,0 +1,440 @@
+@let template = draft.kind === 'template';
+@let frozen = draft.frozen;
+@let steps = draft.steps;
+@let done = completed;
+<div class="toolbar">
+  <div class="topline">
+    <button
+      class="nsd-button nsd-button--icon nsd-button--secondary"
+      aria-label="Retour"
+      title="Retour"
+      [disabled]="saving()"
+      (click)="back.emit()"
+    >
+      <app-icon [path]="icons.back" />
+    </button>
+    <h2 class="nsd-heading-xs">{{ template ? 'Modèle' : 'Publication' }}</h2>
+    @if (frozen) {
+      <span class="nsd-pill"><app-icon [path]="icons.freeze" /> Figé</span>
+    } @else {
+      <span class="nsd-body-sm nsd-subdued status" aria-live="polite">
+        {{
+          saving()
+            ? 'Enregistrement…'
+            : modified
+              ? 'Modifications non enregistrées'
+              : draft.rev
+                ? 'Enregistré'
+                : 'Nouveau'
+        }}
+      </span>
+      <div class="actions">
+        @if (template) {
+          <button class="nsd-button nsd-button--secondary" [disabled]="saving()" (click)="freeze()">
+            <app-icon [path]="icons.freeze" /> Figer
+          </button>
+        }
+        <button class="nsd-button nsd-button--primary" [disabled]="saving()" (click)="submit()">
+          <app-icon [path]="icons.save" /> Enregistrer
+        </button>
+      </div>
+    }
+  </div>
+  @if (warning() || error()) {
+    <p class="notice" role="alert"><app-icon [path]="icons.alert" /> {{ warning() || error() }}</p>
+  }
+</div>
+
+<fieldset class="workspace" [disabled]="saving()">
+  <section class="summary" [class.only-title]="template" aria-label="Informations générales">
+    <label>
+      <span class="nsd-label">Titre {{ template ? 'du modèle' : 'de la publication' }}</span>
+      <input
+        class="nsd-field"
+        [readOnly]="frozen"
+        placeholder="Donner un titre"
+        required
+        [(ngModel)]="draft.title"
+        (ngModelChange)="changed()"
+      />
+    </label>
+    @if (!template) {
+      <div>
+        <label class="nsd-label" for="scheduled"
+          >Date et heure locales <span class="nsd-subdued nsd-body-sm">· Facultatif</span></label
+        >
+        <div class="date">
+          <input
+            #scheduled
+            id="scheduled"
+            class="nsd-field"
+            type="datetime-local"
+            [value]="draft.scheduledAt ?? ''"
+            (input)="setDate(scheduled)"
+          />
+          <button
+            class="nsd-button nsd-button--icon nsd-button--secondary"
+            aria-label="Repasser en brouillon"
+            title="Repasser en brouillon"
+            [disabled]="!draft.scheduledAt && !dateIncomplete"
+            (click)="scheduled.value = ''; setDate(scheduled)"
+          >
+            <app-icon [path]="icons.unschedule" />
+          </button>
+        </div>
+      </div>
+    }
+    <label class="notes">
+      <span class="nsd-label">Notes</span>
+      <textarea
+        class="nsd-field"
+        rows="1"
+        [readOnly]="frozen"
+        [placeholder]="frozen ? 'Aucune note' : 'Instructions, ressources, points à vérifier…'"
+        [(ngModel)]="draft.notes"
+        (ngModelChange)="changed()"
+      ></textarea>
+    </label>
+  </section>
+
+  <div class="layout">
+    <section class="plan panel">
+      <div class="panel-head">
+        <h3 class="nsd-heading-xs">Étapes</h3>
+        <span class="nsd-tabular nsd-subdued">{{
+          template ? steps.length : done + ' / ' + steps.length
+        }}</span>
+      </div>
+      @if (!template && steps.length) {
+        <progress aria-label="Étapes validées" [value]="done" [max]="steps.length"></progress>
+      }
+      <ol>
+        @for (step of steps; track step.id; let i = $index) {
+          <li>
+            <button
+              class="step"
+              [attr.aria-current]="i === active ? 'step' : null"
+              (click)="select(i)"
+            >
+              @if (step.done) {
+                <app-icon class="success" [path]="icons.done" /><span class="nsd-sr-only"
+                  >Validée</span
+                >
+              } @else {
+                <span class="number nsd-tabular">{{ i + 1 }}</span>
+              }
+              <span class="step-data">
+                <strong class="nsd-truncate" [title]="step.title">{{
+                  step.title || 'Nouvelle étape'
+                }}</strong>
+                <span class="nsd-body-sm nsd-subdued"
+                  >{{ channels[step.channel] }} ·
+                  @if (template) {
+                    {{ step.fields.length }} champ{{ step.fields.length > 1 ? 's' : '' }}
+                  } @else if (step.done) {
+                    Validée
+                  } @else {
+                    {{ progress(step) }}
+                  }
+                </span>
+              </span>
+            </button>
+          </li>
+        }
+      </ol>
+      @if (!frozen) {
+        <button class="nsd-button nsd-button--secondary add-step" (click)="addStep()">
+          <app-icon [path]="icons.add" /> Ajouter une étape
+        </button>
+      }
+    </section>
+
+    @if (steps[active]; as step) {
+      <section class="detail panel">
+        <div class="panel-head">
+          <div class="step-heading">
+            <span class="nsd-title-xs">{{ channels[step.channel] }} · Étape {{ active + 1 }}</span>
+            <h3 class="nsd-heading-xs">{{ step.title || 'Nouvelle étape' }}</h3>
+          </div>
+          <div class="modes">
+            <button
+              class="nsd-button nsd-button--sm"
+              [attr.aria-pressed]="!setup"
+              (click)="setup = false"
+            >
+              {{ template ? 'Contenu par défaut' : 'Contenu' }}
+            </button>
+            <button
+              class="nsd-button nsd-button--sm"
+              [attr.aria-pressed]="setup"
+              (click)="setup = true"
+            >
+              <app-icon [path]="icons.setup" /> Réglages
+            </button>
+          </div>
+        </div>
+        @if (setup) {
+          <div class="settings">
+            <label class="stretch">
+              <span class="nsd-label">Nom de l’étape</span>
+              <input
+                class="nsd-field"
+                [readOnly]="frozen"
+                required
+                placeholder="Ex. Publier la vidéo"
+                [(ngModel)]="step.title"
+                (ngModelChange)="changed()"
+              />
+            </label>
+            <label>
+              <span class="nsd-label">Canal</span>
+              <select
+                class="nsd-field"
+                [disabled]="frozen"
+                [(ngModel)]="step.channel"
+                (ngModelChange)="changed()"
+              >
+                @for (key of channelKeys; track key) {
+                  <option [value]="key">{{ channels[key] }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <span class="nsd-label">Preuve requise</span>
+              <select
+                class="nsd-field"
+                [disabled]="frozen"
+                [(ngModel)]="step.proofKind"
+                (ngModelChange)="changed()"
+              >
+                <option value="url">Lien public</option>
+                <option value="text">Texte</option>
+              </select>
+            </label>
+          </div>
+          <div class="fields">
+            <div class="panel-head">
+              <h4 class="nsd-strong">Champs à remplir</h4>
+              @if (!frozen) {
+                <button
+                  class="nsd-button nsd-button--secondary nsd-button--sm"
+                  (click)="addField(step)"
+                >
+                  <app-icon [path]="icons.add" /> Ajouter un champ
+                </button>
+              }
+            </div>
+            @for (field of step.fields; track field.id; let i = $index) {
+              <div class="definition">
+                <label class="name">
+                  <span class="nsd-label">Libellé</span>
+                  <input
+                    class="nsd-field"
+                    [readOnly]="frozen"
+                    placeholder="Ex. Description"
+                    required
+                    [(ngModel)]="field.label"
+                    (ngModelChange)="changed()"
+                  />
+                </label>
+                <label class="kind">
+                  <span class="nsd-label">Type</span>
+                  <select
+                    class="nsd-field"
+                    [disabled]="frozen"
+                    [(ngModel)]="field.kind"
+                    (ngModelChange)="changed()"
+                  >
+                    @for (kind of kindKeys; track kind) {
+                      <option [value]="kind">{{ kinds[kind] }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  <span class="nsd-label">Min.</span>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    class="nsd-field"
+                    [readOnly]="frozen"
+                    [(ngModel)]="field.min"
+                    (ngModelChange)="changed()"
+                  />
+                </label>
+                <label>
+                  <span class="nsd-label">Max.</span>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Libre"
+                    class="nsd-field"
+                    [readOnly]="frozen"
+                    [(ngModel)]="field.max"
+                    (ngModelChange)="changed()"
+                  />
+                </label>
+                @if (!frozen) {
+                  <button
+                    class="nsd-button nsd-button--icon danger"
+                    [attr.aria-label]="'Retirer le champ ' + (field.label || i + 1)"
+                    title="Retirer ce champ"
+                    (click)="removeField(step, i)"
+                  >
+                    <app-icon [path]="icons.remove" />
+                  </button>
+                }
+              </div>
+            }
+            @if (step.fields.length) {
+              <p class="nsd-body-sm nsd-subdued">
+                Min. 0 pour un champ facultatif. Laissez le maximum vide pour un nombre libre de
+                valeurs.
+              </p>
+            } @else {
+              <p class="nsd-subdued">Seule la preuve sera demandée.</p>
+            }
+          </div>
+          @if (!frozen) {
+            <div class="bottom">
+              @if (!step.done) {
+                <div class="actions order">
+                  <button
+                    class="nsd-button nsd-button--sm nsd-button--secondary nsd-button--icon"
+                    title="Monter"
+                    aria-label="Monter l’étape"
+                    [disabled]="active <= done"
+                    (click)="move(-1)"
+                  >
+                    <app-icon [path]="icons.up" />
+                  </button>
+                  <button
+                    class="nsd-button nsd-button--sm nsd-button--secondary nsd-button--icon"
+                    title="Descendre"
+                    aria-label="Descendre l’étape"
+                    [disabled]="active === steps.length - 1"
+                    (click)="move(1)"
+                  >
+                    <app-icon [path]="icons.down" />
+                  </button>
+                  <button class="nsd-button nsd-button--sm danger" (click)="removeStep()">
+                    <app-icon [path]="icons.remove" /> Retirer l’étape
+                  </button>
+                </div>
+              } @else {
+                <p class="nsd-body-sm nsd-subdued">
+                  Rouvrez cette étape pour la déplacer ou la retirer.
+                </p>
+              }
+              <button
+                class="nsd-button nsd-button--sm nsd-button--secondary"
+                (click)="setup = false"
+              >
+                Saisir le contenu
+              </button>
+            </div>
+          }
+        } @else {
+          @for (field of step.fields; track field.id) {
+            <app-field-values
+              [field]="field"
+              [links]="links"
+              [frozen]="frozen"
+              (changed)="changed()"
+              (remove)="removeValue(field, $event)"
+            />
+          } @empty {
+            <p class="nsd-subdued">Cette étape ne demande aucun champ supplémentaire.</p>
+          }
+          @if (template) {
+            <p class="bottom nsd-subdued">
+              Preuve à fournir lors de la publication ·
+              {{ step.proofKind === 'url' ? 'Lien public' : 'Texte' }}
+            </p>
+          } @else {
+            <div class="proof">
+              <label class="nsd-label" for="proof"
+                >Preuve de publication ·
+                {{ step.proofKind === 'url' ? 'Lien public' : 'Texte' }}</label
+              >
+              @if (step.proofKind === 'url') {
+                <div class="date">
+                  <input
+                    id="proof"
+                    class="nsd-field"
+                    placeholder="https://…"
+                    [(ngModel)]="step.proof"
+                    (ngModelChange)="changed()"
+                  />
+                  @if (webUrl(step.proof.trim())) {
+                    <button
+                      class="nsd-button nsd-button--icon nsd-button--secondary"
+                      title="Ouvrir la preuve"
+                      aria-label="Ouvrir la preuve"
+                      (click)="visit(step.proof)"
+                    >
+                      <app-icon [path]="icons.open" />
+                    </button>
+                  }
+                </div>
+              } @else {
+                <textarea
+                  id="proof"
+                  class="nsd-field"
+                  rows="2"
+                  placeholder="Référence ou confirmation de publication"
+                  [(ngModel)]="step.proof"
+                  (ngModelChange)="changed()"
+                ></textarea>
+              }
+            </div>
+            <div class="bottom">
+              @if (step.done) {
+                <span class="success" [title]="step.doneAt ?? ''"
+                  ><app-icon [path]="icons.done" /> Validée par {{ step.doneBy }}</span
+                >
+                <button class="nsd-button nsd-button--sm nsd-button--secondary" (click)="reopen()">
+                  <app-icon [path]="icons.undo" /> Rouvrir
+                </button>
+              } @else {
+                <span class="nsd-body-sm nsd-subdued">{{
+                  active === done
+                    ? 'La validation enregistre la publication.'
+                    : 'Validez d’abord l’étape ' +
+                      (done + 1) +
+                      '. Vous pouvez déjà préparer celle-ci.'
+                }}</span>
+                <button
+                  class="nsd-button nsd-button--primary"
+                  [disabled]="active !== done"
+                  (click)="submit('finish')"
+                >
+                  <app-icon [path]="icons.finish" /> Valider l’étape
+                </button>
+              }
+            </div>
+          }
+        }
+      </section>
+    } @else {
+      <section class="panel empty">
+        <h3 class="nsd-heading-xs">Que faut-il publier ?</h3>
+        <p class="nsd-subdued">
+          Ajoutez une première étape pour choisir le canal, les champs à remplir et la preuve
+          attendue.
+        </p>
+      </section>
+    }
+  </div>
+</fieldset>
+
+<dialog #dialog aria-labelledby="confirm-title">
+  <h3 class="nsd-heading-xs" id="confirm-title">{{ confirmation?.title }}</h3>
+  <p>{{ confirmation?.detail }}</p>
+  <div class="actions">
+    <button class="nsd-button nsd-button--secondary" (click)="dialog.close()">Annuler</button>
+    <button class="nsd-button nsd-button--primary" (click)="dialog.close(); confirmation?.accept()">
+      {{ confirmation?.label }}
+    </button>
+  </div>
+</dialog>

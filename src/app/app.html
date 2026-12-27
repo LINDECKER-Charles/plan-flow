@@ -1,0 +1,251 @@
+<ion-app>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="logo.svg" alt="" width="32" height="32" /><span>Plan Flow</span>
+      </div>
+      <nav aria-label="Navigation principale">
+        @for (item of pages; track item.id) {
+          <button
+            [attr.aria-current]="page() === item.id ? 'page' : null"
+            [attr.aria-label]="item.label"
+            [title]="item.label"
+            (click)="go(item.id)"
+          >
+            <app-icon [path]="item.icon" [size]="20" /><span>{{ item.label }}</span>
+            @if (item.id === 'publication' && drafts().length) {
+              <small title="Publications sans date">{{ drafts().length }}</small>
+            }
+          </button>
+        }
+      </nav>
+    </aside>
+    <div class="content">
+      <header class="top">
+        <h1 class="nsd-heading-xs nsd-truncate">{{ heading() }}</h1>
+        @if (current(); as doc) {
+          @if (doc.frozen) {
+            <button class="nsd-button nsd-button--primary nsd-button--sm" (click)="use(doc)">
+              <app-icon [path]="icons.mdiCalendarPlus" /> Utiliser
+            </button>
+            <button class="nsd-button nsd-button--secondary nsd-button--sm" (click)="clone(doc)">
+              <app-icon [path]="icons.mdiContentCopy" /> Dupliquer
+            </button>
+          }
+          @if (doc.rev) {
+            <button
+              class="nsd-button nsd-button--icon"
+              title="Historique"
+              aria-label="Historique"
+              (click)="history(doc)"
+            >
+              <app-icon [path]="icons.mdiHistory" />
+            </button>
+          }
+        }
+        <span class="sync" [class.problem]="problem()"
+          ><i></i>{{ problem() ? 'Indisponible' : desktop ? 'Base locale' : 'Aperçu web' }}</span
+        >
+        <button
+          class="nsd-button nsd-button--icon"
+          aria-label="Actualiser"
+          title="Actualiser"
+          [disabled]="reading() || busy()"
+          (click)="refresh(true)"
+        >
+          <app-icon [path]="icons.mdiRefresh" />
+        </button>
+      </header>
+      @if (problem()) {
+        <p role="alert" class="banner">{{ problem() }}</p>
+      }
+      @if (stale()) {
+        <div class="banner" role="alert">
+          Ce document a changé depuis votre dernière lecture.
+          <button class="nsd-button nsd-button--sm nsd-button--secondary" (click)="reload()">
+            Recharger
+          </button>
+        </div>
+      }
+      <main #outlet>
+        @if (!ready()) {
+          @if (!problem()) {
+            <p class="loading">Ouverture du calendrier…</p>
+          }
+        } @else if (current(); as doc) {
+          <app-editor
+            [document]="doc"
+            [saving]="busy()"
+            [error]="editError()"
+            (save)="persist($event)"
+            (dirty)="dirty = $event"
+            (back)="go(page())"
+          />
+        } @else if (page() === 'calendar') {
+          <app-calendar
+            [publications]="publications()"
+            [(day)]="day"
+            (create)="plan($event)"
+            (draft)="plan(null)"
+            (open)="open($event)"
+            (move)="move($event)"
+          />
+        } @else if (page() === 'agents') {
+          <section class="agents">
+            <h2 class="nsd-heading-sm">Travailler avec un agent</h2>
+            <p>
+              Programmez Claude ou Codex dans votre outil habituel. L’agent peut consulter les
+              échéances, remplir une publication et joindre une preuve à chaque étape, même si Plan
+              Flow est fermé.
+            </p>
+            <article>
+              <h3 class="nsd-heading-xs">Accès local</h3>
+              @for (path of paths(); track $index) {
+                <h4 class="nsd-title-xs">
+                  {{ $index === 0 ? 'Base SQLite' : 'Outil en ligne de commande' }}
+                </h4>
+                <div class="command">
+                  <code>{{ path }}</code>
+                  @if (desktop) {
+                    <button
+                      class="nsd-button nsd-button--icon"
+                      title="Copier le chemin"
+                      aria-label="Copier le chemin"
+                      (click)="copy(path)"
+                    >
+                      <app-icon [path]="icons.mdiContentCopy" />
+                    </button>
+                  }
+                </div>
+              }
+            </article>
+            @if (desktop) {
+              <article>
+                <h3 class="nsd-heading-xs">Commandes PowerShell</h3>
+                @for (command of commands(); track command) {
+                  <h4 class="nsd-title-xs">
+                    {{
+                      $index === 0
+                        ? 'Publications à traiter maintenant'
+                        : 'Tous les modèles et publications'
+                    }}
+                  </h4>
+                  <div class="command">
+                    <code>{{ command }}</code>
+                    <button
+                      class="nsd-button nsd-button--icon"
+                      title="Copier la commande"
+                      aria-label="Copier la commande"
+                      (click)="copy(command)"
+                    >
+                      <app-icon [path]="icons.mdiContentCopy" />
+                    </button>
+                  </div>
+                }
+              </article>
+            }
+            <p>
+              Les horaires suivent l’heure locale du PC. L’application n’envoie rien aux
+              plateformes. Vérifiez que chaque lien de preuve est accessible au public avant de
+              valider l’étape.
+            </p>
+            <button class="nsd-button nsd-button--secondary" (click)="guide()">
+              <app-icon [path]="icons.mdiOpenInNew" />Guide des agents
+            </button>
+          </section>
+        } @else {
+          <app-library
+            [documents]="page() === 'publication' ? publications() : models()"
+            [kind]="page() === 'publication' ? 'publication' : 'template'"
+            (create)="page() === 'publication' ? plan(null) : newTemplate()"
+            (open)="open($event)"
+            (use)="use($event)"
+            (duplicate)="clone($event)"
+            (remove)="show('remove', $event)"
+            (convert)="clone($event, 'template')"
+            (history)="history($event)"
+          />
+        }
+      </main>
+    </div>
+  </div>
+  @if (notice()) {
+    <div class="toast" role="status">{{ notice() }}</div>
+  }
+  <dialog #dialog aria-labelledby="modal-heading">
+    <button class="nsd-button nsd-button--icon close" aria-label="Fermer" (click)="close()">
+      <app-icon [path]="icons.mdiClose" />
+    </button>
+    @switch (panel()) {
+      @case ('plan') {
+        <h2 id="modal-heading" class="nsd-heading-sm">
+          {{ date() ? 'Planifier une publication' : 'Nouvelle publication' }}
+        </h2>
+        @if (date()) {
+          <p>Le {{ displayDate(date() + 'T18:00') }} · Horaire modifiable</p>
+        }
+        <h3 class="nsd-title-xs">Utiliser un modèle</h3>
+        @for (model of frozen(); track model.id) {
+          <button class="choice" (click)="start(model)">
+            <app-icon [path]="icons.mdiCalendarPlus" [size]="24" />
+            <span
+              ><strong>{{ model.title }}</strong
+              ><small>{{ model.steps.length }} étapes · {{ model.steps[0]?.title }}</small></span
+            ><app-icon [path]="icons.mdiArrowRight" />
+          </button>
+        } @empty {
+          <p>Figez un modèle pour le retrouver ici.</p>
+        }
+        <button class="choice" (click)="start()">
+          <app-icon [path]="icons.mdiFileOutline" [size]="24" /><span
+            ><strong>Publication vierge</strong><small>Créer ses propres étapes</small></span
+          ><app-icon [path]="icons.mdiArrowRight" />
+        </button>
+        @if (date() && drafts().length) {
+          <h3 class="nsd-title-xs">Placer un brouillon</h3>
+          @for (draft of drafts(); track draft.id) {
+            <button class="choice" (click)="close(); move({ doc: draft, day: date()! })">
+              <app-icon [path]="icons.mdiPlus" /><strong>{{ draft.title }}</strong>
+            </button>
+          }
+        }
+      }
+      @case ('discard') {
+        <h2 id="modal-heading" class="nsd-heading-xs">Quitter sans enregistrer ?</h2>
+        <p>Les modifications en cours seront perdues.</p>
+        <footer>
+          <button class="nsd-button nsd-button--secondary" (click)="close()">
+            Continuer l’édition
+          </button>
+          <button class="nsd-button nsd-button--danger" (click)="leave()">Abandonner</button>
+        </footer>
+      }
+      @case ('remove') {
+        <h2 id="modal-heading" class="nsd-heading-xs">Supprimer « {{ target()?.title }} » ?</h2>
+        <p>
+          Ce document disparaîtra de la liste. Ses révisions resteront dans la base locale. Les
+          autres publications seront conservées.
+        </p>
+        <footer>
+          <button class="nsd-button nsd-button--secondary" (click)="close()">Annuler</button>
+          <button class="nsd-button nsd-button--danger" (click)="remove()">Supprimer</button>
+        </footer>
+      }
+      @case ('history') {
+        <h2 id="modal-heading" class="nsd-heading-xs">Historique de « {{ target()?.title }} »</h2>
+        <ol>
+          @for (event of historyEvents(); track event.rev) {
+            <li>
+              <span
+                ><strong>{{ actions[event.action] }} · v{{ event.rev }}</strong
+                ><small>{{ event.actor }}</small></span
+              ><time>{{ displayDate(event.at) }}</time>
+            </li>
+          } @empty {
+            <li>Aucune révision.</li>
+          }
+        </ol>
+      }
+    }
+  </dialog>
+</ion-app>
