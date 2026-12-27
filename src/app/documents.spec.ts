@@ -3,7 +3,7 @@ import { duplicate, empty, moveDate, status } from './documents';
 describe('Cycle de préparation', () => {
   it('isole le contenu du modèle et retire les preuves lors de la duplication', () => {
     const source = empty('template');
-    source.frozen = true;
+    source.icon = 'C:/a.png';
     source.steps[0]!.fields.push({
       id: 'i',
       label: 'Textures',
@@ -14,7 +14,9 @@ describe('Cycle de préparation', () => {
     });
     const draft = duplicate(source, 'publication');
     expect(draft.templateId).toBe(source.id);
-    expect(draft.frozen).toBe(false);
+    expect(draft.icon).toBe('C:/a.png');
+    draft.icon = null;
+    expect(source.icon).toBe('C:/a.png');
     expect(draft.id).not.toEqual(source.id);
     draft.steps[0]!.fields[0]!.values.push('C:/b.png');
     expect(source.steps[0]!.fields[0]!.values).toHaveLength(1);
@@ -24,6 +26,17 @@ describe('Cycle de préparation', () => {
     expect(copy.steps[0]).toMatchObject({ done: false, proof: '', doneBy: null });
     expect(copy.templateId).toBeNull();
     expect(status(draft)).toBe('Terminée');
+  });
+  it('compte une étape passée sans lui attribuer de preuve et la réinitialise à la copie', () => {
+    const draft = empty('publication');
+    Object.assign(draft.steps[0]!, { optional: true, skipped: true, doneBy: 'Claude' });
+    expect(status(draft)).toBe('Terminée');
+    expect(duplicate(draft, 'publication').steps[0]).toMatchObject({
+      skipped: false,
+      optional: true,
+      done: false,
+      doneBy: null,
+    });
   });
   it('conserve l’heure locale en déplaçant une publication', () => {
     const doc = empty('publication');

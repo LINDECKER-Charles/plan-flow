@@ -19,26 +19,42 @@ import {
   mdiCheckCircle,
   mdiContentSaveOutline,
   mdiDeleteOutline,
-  mdiLockOutline,
+  mdiClipboardListOutline,
+  mdiBullhornOutline,
+  mdiSkipNext,
+  mdiSkipNextCircleOutline,
   mdiOpenInNew,
   mdiPlus,
   mdiTuneVariant,
   mdiUndoVariant,
 } from '@mdi/js';
 import { Icon } from '../icon';
+import { handled } from '../documents';
+import { IconPicker } from '../icon-picker';
 import { openUrl } from '../ipc';
 import type { Channel, Document, Field, FieldKind, Step } from '../model';
-import { type Action, prepare, webUrl, progress } from './editor-state';
+import {
+  type Action,
+  prepare,
+  webUrl,
+  progress,
+  canMove,
+  preparationLocked,
+  placeInPhase,
+} from './editor-state';
 import { FieldValues } from './field-values';
+import { TagsEditor } from './tags-editor';
 
 @Component({
   selector: 'app-editor',
-  imports: [FormsModule, Icon, FieldValues],
+  imports: [FormsModule, Icon, IconPicker, FieldValues, TagsEditor],
   templateUrl: './editor.html',
   styleUrl: './editor.scss',
 })
 export class Editor implements OnChanges {
   readonly document = input.required<Document>();
+  readonly tagOptions = input<string[]>([]);
+  readonly tagsEditor = viewChild.required(TagsEditor);
   readonly saving = input(false);
   readonly error = input('');
   readonly save = output<Document>();
@@ -48,7 +64,10 @@ export class Editor implements OnChanges {
   readonly icons = {
     back: mdiArrowLeft,
     save: mdiContentSaveOutline,
-    freeze: mdiLockOutline,
+    skip: mdiSkipNext,
+    skipped: mdiSkipNextCircleOutline,
+    preparation: mdiClipboardListOutline,
+    publication: mdiBullhornOutline,
     add: mdiPlus,
     done: mdiCheckCircle,
     up: mdiArrowUp,
@@ -79,6 +98,24 @@ export class Editor implements OnChanges {
   readonly kindKeys = Object.keys(this.kinds) as FieldKind[];
   readonly webUrl = webUrl;
   readonly progress = progress;
+  readonly handled = handled;
+  readonly canMove = canMove;
+  readonly phases = { preparation: 'Préparation', publication: 'Publication' };
+
+  get groups() {
+    const phases = ['preparation', 'publication'] as const;
+    const steps = this.draft.steps;
+    const split = steps.findLastIndex((step) => step.phase === 'preparation') + 1;
+    return phases.map((phase) => {
+      const offset = phase === 'preparation' ? 0 : split;
+      const items = steps.slice(offset, phase === 'preparation' ? split : steps.length);
+      return { phase, offset, items, count: items.filter(handled).length };
+    });
+  }
+
+  get preparationLocked() {
+    return preparationLocked(this.draft.steps);
+  }
 
   get links() {
     return this.draft.steps
@@ -96,7 +133,7 @@ export class Editor implements OnChanges {
   private advance = false;
 
   get completed(): number {
-    return this.draft.steps.filter((s) => s.done).length;
+    return this.draft.steps.filter(handled).length;
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -112,7 +149,7 @@ export class Editor implements OnChanges {
         if (this.advance && same && this.completed === current.steps.length) {
           this.active = Math.max(0, this.completed - 1);
         }
-        this.setup = current.kind === 'template' && !current.frozen;
+        this.setup = current.kind === 'template';
       } else {
         this.active = Math.min(this.active, Math.max(0, current.steps.length - 1));
       }
@@ -137,7 +174,12 @@ export class Editor implements OnChanges {
   }
 
   submit(action: Action = 'save') {
-    if (this.saving() || this.draft.frozen) return;
+    if (this.saving()) return;
+    if (!this.tagsEditor().commit()) {
+      this.warning.set(this.tagsEditor().error);
+      this.tagsEditor().focus();
+      return;
+    }
     if (this.dateIncomplete) {
       this.warning.set('Complétez la date et l’heure ou effacez la programmation.');
       return;
@@ -152,22 +194,13 @@ export class Editor implements OnChanges {
       return;
     }
     this.warning.set('');
-    this.advance = action === 'finish';
+    this.advance = action === 'finish' || action === 'skip';
     this.save.emit(result);
   }
 
   ask(title: string, detail: string, label: string, accept: () => void) {
     this.confirmation = { title, detail, label, accept };
     this.dialog().nativeElement.showModal();
-  }
-
-  freeze() {
-    this.ask(
-      'Figer ce modèle ?',
-      'Les changements seront enregistrés. Pour le modifier ensuite, vous devrez en créer une copie.',
-      'Figer le modèle',
-      () => this.submit('freeze'),
-    );
   }
 
   reopen() {
@@ -181,43 +214,56 @@ export class Editor implements OnChanges {
 
   select(index: number) {
     this.active = index;
-    this.setup = this.draft.kind === 'template' && !this.draft.frozen;
+    this.setup = this.draft.kind === 'template';
   }
 
-  addStep() {
-    this.active =
-      this.draft.steps.push({
-        id: crypto.randomUUID(),
-        title: '',
-        channel: 'other',
-        proofKind: 'url',
-        fields: [],
-        proof: '',
-        done: false,
-        doneBy: null,
-        doneAt: null,
-      }) - 1;
+  addStep(phase: Step['phase']) {
+    if (phase === 'preparation' && this.preparationLocked) return;
+    const step: Step = {
+      id: crypto.randomUUID(),
+      title: '',
+      phase,
+      optional: false,
+      skipped: false,
+      channel: 'other',
+      proofKind: phase === 'preparation' ? 'text' : 'url',
+      fields: [],
+      proof: '',
+      done: false,
+      doneBy: null,
+      doneAt: null,
+    };
+    this.active = placeInPhase(this.draft.steps, step, phase);
     this.setup = true;
     this.changed();
   }
 
-  move(delta: number) {
-    const target = this.active + delta;
+  changePhase(step: Step, phase: Step['phase']) {
+    if (step.phase === phase || handled(step)) return;
+    if (phase === 'preparation' && this.preparationLocked) return;
+    this.active = placeInPhase(this.draft.steps, step, phase);
+    this.changed();
+  }
+
+  move(delta: -1 | 1) {
     const steps = this.draft.steps;
     const step = steps[this.active];
-    if (!step || step.done || !steps[target] || steps[target]?.done) return;
+    if (!step || !canMove(steps, this.active, delta)) return;
     steps.splice(this.active, 1);
-    steps.splice(target, 0, step);
-    this.active = target;
+    this.active += delta;
+    steps.splice(this.active, 0, step);
     this.changed();
   }
 
   removeStep() {
+    const step = this.draft.steps[this.active];
+    if (!step || handled(step)) return;
     this.ask(
       'Retirer cette étape ?',
       'Ses champs et leur contenu seront retirés du plan.',
       'Retirer',
       () => {
+        if (this.draft.steps[this.active] !== step) return;
         this.draft.steps.splice(this.active, 1);
         this.select(Math.max(0, Math.min(this.active, this.draft.steps.length - 1)));
         this.changed();

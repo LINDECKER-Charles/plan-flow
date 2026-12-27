@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, model, output, signal } from '@angular/core';
 import {
   mdiChevronLeft,
   mdiChevronRight,
@@ -12,6 +12,9 @@ import {
   mdiCalendarPlus,
   mdiCalendarClock,
 } from '@mdi/js';
+import { handled, phaseCounts } from '../documents';
+import { matchesTag, TagFilter } from '../tag-filter';
+import { Thumbnail } from '../thumbnail';
 import { Icon } from '../icon';
 import type { Document } from '../model';
 import { asDate, localDay, monthGrid, shiftMonth } from './month';
@@ -24,7 +27,7 @@ const dayName = new Intl.DateTimeFormat('fr-FR', {
 });
 
 function entry(doc: Document) {
-  const done = doc.steps.filter((step) => step.done).length;
+  const done = doc.steps.filter(handled).length;
   return {
     doc,
     time: doc.scheduledAt?.slice(11, 16),
@@ -32,18 +35,20 @@ function entry(doc: Document) {
       (c, _, all) => c !== 'other' || all.length === 1,
     ),
     done,
+    phases: phaseCounts(doc),
     complete: done > 0 && done === doc.steps.length,
   };
 }
 
 @Component({
   selector: 'app-calendar',
-  imports: [Icon],
+  imports: [Icon, Thumbnail, TagFilter],
   templateUrl: './calendar.html',
   styleUrl: './calendar.scss',
 })
 export class Calendar {
   readonly publications = input.required<readonly Document[]>();
+  readonly tag = model('');
   readonly day = input.required<string>();
   readonly dayChange = output<string>();
   readonly open = output<Document>();
@@ -79,6 +84,7 @@ export class Calendar {
   protected readonly byDate = computed(() => {
     const groups = new Map<string, ReturnType<typeof entry>[]>();
     for (const doc of this.publications()) {
+      if (!matchesTag(doc, this.tag())) continue;
       const date = doc.scheduledAt?.slice(0, 10) ?? '';
       const items = groups.get(date) ?? [];
       items.push(entry(doc));
@@ -120,13 +126,24 @@ export class Calendar {
 
   protected start(event: DragEvent, doc: Document) {
     this.dragged = doc;
-    event.dataTransfer?.setData('text/plain', doc.id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', doc.id);
+    }
   }
 
   protected hover(event: DragEvent, day: string) {
     if (!this.dragged) return;
     event.preventDefault();
-    this.over.set(day);
+    const sameDay = this.dragged.scheduledAt?.slice(0, 10) === day;
+    if (event.dataTransfer) event.dataTransfer.dropEffect = sameDay ? 'none' : 'move';
+    this.over.set(sameDay ? '' : day);
+  }
+
+  protected leave(event: DragEvent) {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+      this.over.set('');
+    }
   }
 
   protected drop(event: DragEvent, day: string) {
@@ -142,7 +159,6 @@ export class Calendar {
 
   protected schedule(doc: Document, day: string) {
     if (doc.scheduledAt?.slice(0, 10) !== day) {
-      this.dayChange.emit(day);
       this.move.emit({ doc, day });
     }
   }

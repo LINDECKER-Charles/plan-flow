@@ -8,7 +8,11 @@ export interface Field {
   max: number | null;
   values: string[];
 }
+export type Phase = 'preparation' | 'publication';
 export interface Step {
+  phase: Phase;
+  optional: boolean;
+  skipped: boolean;
   id: string;
   title: string;
   channel: Channel;
@@ -26,7 +30,8 @@ export interface Document {
   title: string;
   notes: string;
   scheduledAt: string | null;
-  frozen: boolean;
+  icon: string | null;
+  tags: string[];
   templateId: string | null;
   steps: Step[];
 }

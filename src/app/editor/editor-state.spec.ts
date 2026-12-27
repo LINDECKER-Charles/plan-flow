@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { empty } from '../documents';
 import type { Document, Step } from '../model';
-import { prepare, progress } from './editor-state';
+import {
+  prepare,
+  progress,
+  canMove,
+  placeInPhase,
+  preparationLocked,
+  addTags,
+  tagSuggestions,
+} from './editor-state';
 
 function scenario(): Document {
   const step: Step = {
     id: 'step1',
     title: 'Préparer',
+    phase: 'preparation',
+    optional: false,
+    skipped: false,
     channel: 'other',
     proofKind: 'text',
     fields: [{ id: 'cover', label: 'Couverture', kind: 'image', min: 1, max: 1, values: [] }],
@@ -18,7 +29,17 @@ function scenario(): Document {
   return {
     ...empty('publication'),
     title: 'Test',
-    steps: [step, { ...step, id: 'step2', title: 'Publier', proofKind: 'url', fields: [] }],
+    steps: [
+      step,
+      {
+        ...step,
+        id: 'step2',
+        title: 'Publier',
+        phase: 'publication',
+        proofKind: 'url',
+        fields: [],
+      },
+    ],
   };
 }
 
@@ -100,12 +121,98 @@ describe('Éditeur de publication', () => {
     expect(draft.steps[1]!.done).toBe(true);
   });
 
-  it('permet de figer un modèle avant de renseigner les champs requis', () => {
+  it('enregistre les modèles réutilisables sans exiger les valeurs finales', () => {
     const draft = scenario();
     draft.kind = 'template';
-    expect(prepare(draft, 'freeze', 0)).toHaveProperty('frozen', true);
-    expect(draft.frozen).toBe(false);
-    draft.steps = [];
-    expect(prepare(draft, 'freeze', 0)).toHaveProperty('message');
+    draft.icon = 'F:/Photos/thumbnail.png';
+    expect(prepare(draft, 'save', 0)).toEqual(draft);
+    draft.steps[0]!.optional = true;
+    expect(prepare(draft, 'skip', 0)).toHaveProperty('message');
+    expect(prepare(draft, 'finish', 0)).toHaveProperty('message');
+  });
+
+  it('permet de passer uniquement la prochaine étape facultative', () => {
+    const draft = scenario();
+    draft.steps[1]!.optional = true;
+    expect(prepare(draft, 'skip', 0)).toHaveProperty('message');
+    expect(prepare(draft, 'skip', 1)).toHaveProperty('message');
+    draft.steps[0]!.optional = true;
+    expect(prepare(draft, 'finish', 0)).toHaveProperty('message');
+    const skipped = prepare(draft, 'skip', 0);
+    if ('message' in skipped) throw new Error(skipped.message);
+    expect(skipped.steps[0]).toMatchObject({ done: false, skipped: true, proof: '' });
+    expect(draft.steps[0]!.skipped).toBe(false);
+    skipped.steps[1]!.proof = 'https://example.org/post';
+    const finished = prepare(skipped, 'finish', 1);
+    expect(finished).toHaveProperty('steps.1.done', true);
+    expect(finished).toHaveProperty('steps.1.skipped', false);
+  });
+
+  it('rouvre une étape passée et les validations suivantes sans perte de contenu', () => {
+    const draft = scenario();
+    Object.assign(draft.steps[0]!, {
+      optional: true,
+      skipped: true,
+      proof: 'Brouillon',
+      doneBy: 'Alice',
+    });
+    Object.assign(draft.steps[1]!, { done: true, proof: 'https://example.org/', doneBy: 'Bob' });
+    const result = prepare(draft, 'reopen', 0);
+    expect(result).toHaveProperty('steps.0.skipped', false);
+    expect(result).toHaveProperty('steps.0.proof', 'Brouillon');
+    expect(result).toHaveProperty('steps.0.doneBy', null);
+    expect(result).toHaveProperty('steps.1.done', false);
+    expect(result).toHaveProperty('steps.1.proof', 'https://example.org/');
+  });
+
+  it('insère et reclasse les étapes à la fin de leur phase', () => {
+    const { steps } = scenario();
+    const extra = { ...steps[0]!, id: 'new' };
+    expect(placeInPhase(steps, extra, 'preparation')).toBe(1);
+    expect(steps.map((s) => s.id)).toEqual(['step1', 'new', 'step2']);
+    expect(canMove(steps, 1, -1)).toBe(true);
+    expect(canMove(steps, 1, 1)).toBe(false);
+    expect(placeInPhase(steps, extra, 'publication')).toBe(2);
+    expect(steps.map((s) => s.id)).toEqual(['step1', 'step2', 'new']);
+    expect(extra.phase).toBe('publication');
+  });
+
+  it('protège les étapes déjà traitées contre un déplacement ou une insertion en amont', () => {
+    const { steps } = scenario();
+    steps[0]!.done = true;
+    Object.assign(steps[1]!, { optional: true, skipped: true });
+    const extra = { ...steps[1]!, id: 'new', skipped: false };
+    expect(preparationLocked(steps)).toBe(true);
+    expect(placeInPhase(steps, extra, 'preparation')).toBe(-1);
+    expect(steps).toHaveLength(2);
+    expect(placeInPhase(steps, extra, 'publication')).toBe(2);
+    expect(canMove(steps, 2, -1)).toBe(false);
+    expect(placeInPhase(steps, extra, 'preparation')).toBe(2);
+    expect(extra.phase).toBe('publication');
+  });
+
+  it('refuse une publication avant une préparation et un saut hors ordre', () => {
+    const draft = scenario();
+    draft.steps.reverse();
+    expect(prepare(draft, 'save', 0)).toHaveProperty('message');
+    draft.steps.reverse();
+    Object.assign(draft.steps[1]!, { skipped: true, optional: true });
+    expect(prepare(draft, 'save', 0)).toHaveProperty('message');
+  });
+});
+
+describe('Tags', () => {
+  it('nettoie les espaces, préserve la casse initiale et déduplique les accents', () => {
+    expect(addTags(['RPG'], 'rpg,  Édition, , ÉDITION,   VF   ')).toEqual(['RPG', 'Édition', 'VF']);
+    expect(
+      tagSuggestions([' Images ', 'images', 'Montage', 'MONTAGE', 'Divers'], ['IMAGES'], 'AgE'),
+    ).toEqual(['Montage']);
+  });
+  it('compte les caractères et refuse un ajout en bloc sans toucher aux tags existants', () => {
+    const tags = Array.from({ length: 31 }, (_, i) => 'tag' + i);
+    expect(addTags(tags, 'a, b')).toEqual(expect.stringContaining('32'));
+    expect(tags).toHaveLength(31);
+    expect(addTags(tags, '🎬'.repeat(48))).toHaveLength(32);
+    expect(addTags([], 'x'.repeat(49))).toEqual(expect.stringContaining('48'));
   });
 });
