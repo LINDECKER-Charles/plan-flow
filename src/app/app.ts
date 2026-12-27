@@ -24,11 +24,14 @@ import {
   mdiArrowRight,
 } from '@mdi/js';
 
+import { tagNames, matchesTag } from './tag-filter';
 import { Calendar } from './calendar/calendar';
 import { localDay } from './calendar/month';
 import { Editor } from './editor/editor';
 import { Library } from './library/library';
 import { Icon } from './icon';
+import { ButtonTooltips } from './button-tooltips';
+import { Thumbnail } from './thumbnail';
 import { desktop, guardWindow, repository, openUrl } from './ipc';
 import { displayDate, duplicate, empty, moveDate } from './documents';
 import type { Document, HistoryEntry } from './model';
@@ -44,7 +47,7 @@ type Panel = 'plan' | 'history' | 'remove' | 'discard';
 
 @Component({
   selector: 'app-root',
-  imports: [IonApp, Calendar, Editor, Icon, Library],
+  imports: [IonApp, Calendar, Editor, Icon, Library, ButtonTooltips, Thumbnail],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -62,13 +65,16 @@ export class App {
     mdiArrowRight,
   };
   readonly desktop = desktop;
+  readonly testEdition = signal(false);
   readonly page = signal<Page>('calendar');
   readonly heading = computed(() => pages.find((p) => p.id === this.page())?.label);
   readonly day = signal(localDay(new Date()));
   readonly docs = signal<Document[]>([]);
+  readonly tags = computed(() => tagNames(this.docs()));
+  readonly tag = signal('');
+  readonly grouped = signal(false);
   readonly publications = computed(() => this.docs().filter((d) => d.kind === 'publication'));
   readonly models = computed(() => this.docs().filter((d) => d.kind === 'template'));
-  readonly frozen = computed(() => this.models().filter((d) => d.frozen));
   readonly drafts = computed(() => this.publications().filter((d) => !d.scheduledAt));
   readonly current = signal<Document | null>(null);
   readonly editError = signal('');
@@ -94,19 +100,26 @@ export class App {
   readonly actions: Record<string, string> = {
     create: 'Création',
     update: 'Modification',
-    freeze: 'Modèle figé',
+    freeze: 'Ancien verrouillage',
     delete: 'Suppression',
   };
   readonly stale = computed(() => {
     const d = this.current();
     return !!d?.rev && this.docs().find((x) => x.id === d.id)?.rev !== d.rev;
   });
-  dirty = false;
+  readonly dirty = signal(false);
   private discard?: () => void;
   private timer?: number;
   private version = 0;
 
   constructor() {
+    if (desktop)
+      void import('@tauri-apps/api/app')
+        .then((api) => api.getIdentifier())
+        .then((id) => {
+          this.testEdition.set(id.endsWith('.test'));
+          if (this.testEdition()) document.title = 'Plan Flow Test';
+        });
     void this.refresh();
     void repository
       .paths()
@@ -114,11 +127,13 @@ export class App {
       .catch((e) => this.problem.set(String(e)));
     void guardWindow(() => {
       if (this.busy()) return false;
-      if (!this.dirty) return true;
-      if (desktop)
+      if (!this.dirty()) return true;
+      if (desktop) {
+        this.dialog().nativeElement.close();
         this.confirmLeave(() => {
           void import('@tauri-apps/api/window').then((m) => m.getCurrentWindow().destroy());
         });
+      }
       return false;
     }).catch((e) => this.problem.set(String(e)));
     const poll = window.setInterval(() => {
@@ -145,7 +160,7 @@ export class App {
         this.docs.set(docs);
       }
       const edit = this.current();
-      if (edit?.rev && !this.dirty && this.stale()) {
+      if (edit?.rev && !this.dirty() && this.stale()) {
         const changed = docs.find((d) => d.id === edit.id);
         if (changed) this.open(changed, false);
         else this.go(this.page());
@@ -179,14 +194,14 @@ export class App {
   open(doc: Document, scroll = true) {
     this.close();
     this.current.set(doc);
-    this.dirty = false;
+    this.dirty.set(false);
     this.editError.set('');
     if (scroll) this.outlet().nativeElement.scrollTop = 0;
   }
 
   private confirmLeave(run: () => void) {
     if (this.busy()) return;
-    if (!this.dirty) {
+    if (!this.dirty()) {
       run();
       return;
     }
@@ -195,7 +210,7 @@ export class App {
   }
 
   leave() {
-    this.dirty = false;
+    this.dirty.set(false);
     this.close();
     this.discard?.();
   }
@@ -212,6 +227,7 @@ export class App {
     this.open(empty('template'));
   }
   clone(doc: Document, kind = doc.kind) {
+    if (this.dirty() || this.busy()) return;
     const copy = duplicate(doc, kind);
     if (kind === 'template' && doc.kind === 'publication') {
       copy.title = doc.title + ' (modèle)';
@@ -225,10 +241,13 @@ export class App {
   }
   start(template?: Document) {
     const doc = template ? duplicate(template, 'publication') : empty('publication');
+    if (this.tag() && !matchesTag(doc, this.tag()) && doc.tags.length < 32)
+      doc.tags.push(this.tag());
     const day = this.date();
     this.open(day ? moveDate(doc, day) : doc);
   }
   use(template: Document) {
+    if (this.dirty() || this.busy()) return;
     this.date.set(null);
     this.page.set('publication');
     this.start(template);
@@ -242,14 +261,13 @@ export class App {
     try {
       const saved = await repository.save(doc);
       this.docs.update((docs) => [saved, ...docs.filter((d) => d.id !== saved.id)]);
+      if (saved.kind === 'publication' && !matchesTag(saved, this.tag())) this.tag.set('');
       if (saved.scheduledAt) this.day.set(saved.scheduledAt.slice(0, 10));
       if (edit) this.open(saved, false);
       this.toast(
-        saved.frozen
-          ? 'Modèle figé'
-          : edit
-            ? 'Modifications enregistrées'
-            : 'Publication déplacée au ' + displayDate(saved.scheduledAt!),
+        edit
+          ? 'Modifications enregistrées'
+          : 'Publication déplacée au ' + displayDate(saved.scheduledAt!),
       );
     } catch (e) {
       if (edit) this.editError.set(String(e));

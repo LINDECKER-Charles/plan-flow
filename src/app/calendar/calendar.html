@@ -17,6 +17,7 @@
     </button>
     <button class="nsd-button nsd-button--secondary" (click)="goToday()">Aujourd’hui</button>
   </div>
+  <app-tag-filter [documents]="publications()" [(tag)]="tag" />
   <button class="nsd-button nsd-button--primary" (click)="create.emit(day())">
     <app-icon [path]="icons.mdiPlus" /> Planifier
   </button>
@@ -31,6 +32,7 @@
       <span class="complete"
         ><b>{{ summary().complete }}</b> Terminées</span
       >
+      <small>Glissez une publication sur un autre jour pour la déplacer.</small>
     </div>
     <div class="grid" [style.--weeks]="days().length / 7">
       @for (name of weekdays; track name) {
@@ -42,6 +44,7 @@
           [class.outside]="cell.outside"
           [class.selected]="day() === cell.date"
           [class.over]="over() === cell.date"
+          (dragleave)="leave($event)"
           (dragover)="hover($event, cell.date)"
           (drop)="drop($event, cell.date)"
         >
@@ -75,8 +78,14 @@
               (dragstart)="start($event, item.doc)"
               (dragend)="end()"
               (click)="open.emit(item.doc)"
-              [title]="item.time + ' · ' + item.doc.title"
+              [attr.data-tooltip]="item.time + ' · ' + item.doc.title + ' · Glisser pour déplacer'"
             >
+              @if (item.doc.icon) {
+                <app-thumbnail
+                  [source]="item.doc.icon"
+                  [size]="cell.items.length === 1 ? 24 : 16"
+                />
+              }
               <strong
                 >{{ item.time }}
                 @if (cell.items.length === 1) {
@@ -103,17 +112,47 @@
       @for (item of selected(); track item.doc.id) {
         <button
           class="entry"
+          data-tooltip="Glisser sur un autre jour pour déplacer"
           draggable="true"
           (dragstart)="start($event, item.doc)"
           (dragend)="end()"
           [class.complete]="item.complete"
           (click)="open.emit(item.doc)"
         >
-          <span class="meta"
-            ><strong>{{ item.time }}</strong
-            >{{ item.done }}/{{ item.doc.steps.length }} étapes</span
-          >
-          <strong>{{ item.doc.title }}</strong>
+          <span class="heading">
+            @if (item.doc.icon) {
+              <app-thumbnail [source]="item.doc.icon" [size]="32" />
+            }
+            <span>
+              <span class="meta"
+                ><strong>{{ item.time }}</strong></span
+              >
+              <strong>{{ item.doc.title }}</strong>
+            </span>
+          </span>
+          <span class="phases">
+            @if (item.phases.preparation.total) {
+              <span
+                >Préparation {{ item.phases.preparation.handled }}/{{
+                  item.phases.preparation.total
+                }}</span
+              >
+            }
+            @if (item.phases.publication.total) {
+              <span
+                >Publication {{ item.phases.publication.handled }}/{{
+                  item.phases.publication.total
+                }}</span
+              >
+            }
+          </span>
+          @if (item.doc.tags.length) {
+            <span class="tags">
+              @for (name of item.doc.tags; track name) {
+                <span>{{ name }}</span>
+              }
+            </span>
+          }
           <span class="channels">
             @for (channel of item.channels; track channel) {
               <span [title]="names[channel]"
@@ -137,7 +176,12 @@
       </h3>
       @for (item of drafts(); track item.doc.id) {
         <div class="draft" draggable="true" (dragstart)="start($event, item.doc)" (dragend)="end()">
-          <button (click)="open.emit(item.doc)">{{ item.doc.title }}</button>
+          <button (click)="open.emit(item.doc)" data-tooltip="Glisser sur un jour pour planifier">
+            @if (item.doc.icon) {
+              <app-thumbnail [source]="item.doc.icon" [size]="28" />
+            }
+            {{ item.doc.title }}
+          </button>
           <button
             class="nsd-button nsd-button--icon"
             (click)="schedule(item.doc, day())"

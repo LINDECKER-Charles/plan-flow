@@ -1,4 +1,45 @@
 import type { Document, Field, Step } from '../model';
+import { handled } from '../documents';
+
+export const tagLimit = 32;
+export const tagLength = 48;
+
+function tagKey(tag: string) {
+  return tag.trim().normalize('NFC').toLocaleLowerCase('fr-FR');
+}
+
+// Keep the first spelling, including for a paste containing several tags.
+export function addTags(tags: string[], input: string): string[] | string {
+  const values = new Map<string, string>();
+  for (const raw of [...tags, ...input.split(',')]) {
+    const tag = raw.trim();
+    const key = tagKey(tag);
+    if (!tag || values.has(key)) continue;
+    if ([...tag].length > tagLength)
+      return 'Un tag peut contenir au maximum ' + tagLength + ' caractères.';
+    if (values.size >= tagLimit)
+      return (
+        'Limite de ' + tagLimit + ' tags atteinte. Retirez un tag avant d’en ajouter un autre.'
+      );
+    values.set(key, tag);
+  }
+  return [...values.values()];
+}
+
+export function tagSuggestions(options: string[], tags: string[], query: string): string[] {
+  const used = new Set(tags.map(tagKey));
+  const term = tagKey(query);
+  const matches: string[] = [];
+  for (const option of options) {
+    const key = tagKey(option);
+    if (key && !used.has(key) && key.includes(term)) {
+      matches.push(option.trim());
+      used.add(key);
+    }
+    if (matches.length === 8) break;
+  }
+  return matches;
+}
 
 export function webUrl(value: string): boolean {
   if (!/^https?:\/\/\S+$/i.test(value)) return false;
@@ -70,7 +111,31 @@ export function requirement(field: Field): string {
   return field.max === null ? 'Min. ' + field.min : field.min + ' à ' + field.max;
 }
 
-export type Action = 'save' | 'finish' | 'reopen' | 'freeze';
+// A pending preparation cannot be inserted ahead of a completed or skipped publication.
+export function preparationLocked(steps: Step[]): boolean {
+  return steps.some((step) => step.phase === 'publication' && handled(step));
+}
+
+export function placeInPhase(steps: Step[], step: Step, phase: Step['phase']): number {
+  const previous = steps.indexOf(step);
+  if (handled(step) || (phase === 'preparation' && preparationLocked(steps))) return previous;
+  if (previous >= 0) steps.splice(previous, 1);
+  step.phase = phase;
+  const target =
+    phase === 'publication'
+      ? steps.length
+      : steps.findLastIndex((s) => s.phase === 'preparation') + 1;
+  steps.splice(target, 0, step);
+  return target;
+}
+
+export function canMove(steps: Step[], index: number, delta: -1 | 1): boolean {
+  const step = steps[index];
+  const target = steps[index + delta];
+  return !!step && !!target && !handled(step) && !handled(target) && step.phase === target.phase;
+}
+
+export type Action = 'save' | 'finish' | 'reopen' | 'skip';
 export type Issue = { message: string; step?: number; setup?: boolean };
 
 function countValid(value: number): boolean {
@@ -136,26 +201,43 @@ function stepIssue(step: Step, index: number): Issue | undefined {
 // Only commit the transition once the store has accepted the revision.
 export function prepare(draft: Document, action: Action, index: number): Document | Issue {
   const doc = structuredClone(draft);
+  const tags = addTags(doc.tags, '');
+  if (typeof tags === 'string') return { message: tags };
+  doc.tags = tags;
   doc.title = doc.title.trim();
   if (!doc.title) return { message: 'Donnez un titre au document.' };
-  if (action === 'freeze') {
-    if (!doc.steps.length) return { message: 'Ajoutez une étape avant de figer ce modèle.' };
-    doc.frozen = true;
-  }
-  if (action === 'finish') {
+  if (action === 'finish' || action === 'skip') {
     const step = doc.steps[index];
-    if (!step || doc.kind !== 'publication' || index !== doc.steps.findIndex((s) => !s.done)) {
-      return { message: 'Validez d’abord les étapes précédentes.' };
+    if (!step || doc.kind !== 'publication' || index !== doc.steps.findIndex((s) => !handled(s))) {
+      return { message: 'Traitez d’abord les étapes précédentes.' };
     }
-    step.done = true;
+    if (action === 'skip' && !step.optional) {
+      return { message: 'Cette étape est obligatoire.' };
+    }
+    step.done = action === 'finish';
+    step.skipped = action === 'skip';
   }
   if (action === 'reopen') {
     for (const step of doc.steps.slice(index)) {
       step.done = false;
+      step.skipped = false;
       step.doneAt = step.doneBy = null;
     }
   }
+  let pending = false;
+  let publication = false;
   for (const [i, step] of doc.steps.entries()) {
+    if (publication && step.phase === 'preparation') {
+      return { message: 'Placez les préparations avant les publications.', step: i, setup: true };
+    }
+    publication ||= step.phase === 'publication';
+    if (step.skipped && (!step.optional || step.done)) {
+      return { message: 'Seule une étape facultative non validée peut être passée.', step: i };
+    }
+    if (handled(step) && (pending || doc.kind === 'template')) {
+      return { message: 'Traitez les étapes de la publication dans l’ordre.', step: i };
+    }
+    pending ||= !handled(step);
     step.title = step.title.trim();
     if (step.proofKind === 'url') step.proof = step.proof.trim();
     for (const field of step.fields) {

@@ -1,0 +1,59 @@
+@if (error()) {
+  <p class="unavailable nsd-body-sm" role="status">
+    <app-icon [path]="icons.missing" [size]="18" />{{ error() }}
+  </p>
+} @else if (src()) {
+  @if (kind() === 'image') {
+    <button
+      type="button"
+      class="thumbnail"
+      [attr.aria-label]="'Agrandir l’image · ' + label()"
+      (click)="enlarged.set(true); viewer.showModal()"
+      [disabled]="!dimensions()"
+      aria-haspopup="dialog"
+    >
+      <img
+        #image
+        [src]="src()"
+        alt=""
+        decoding="async"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+        (load)="dimensions.set(image.naturalWidth + ' × ' + image.naturalHeight + ' px')"
+        (error)="unavailable()"
+      />
+      <span class="caption">
+        <strong>{{ name() }}</strong>
+        <span class="nsd-body-sm">{{ dimensions() || 'Chargement…' }}</span>
+      </span>
+      <app-icon [path]="icons.enlarge" [size]="20" />
+    </button>
+    <dialog #viewer [attr.aria-label]="label()" (close)="enlarged.set(false)" closedby="any">
+      <header>
+        <strong>{{ name() }}</strong>
+        <span class="nsd-body-sm">{{ dimensions() }}</span>
+        <button
+          type="button"
+          class="nsd-button nsd-button--icon"
+          (click)="viewer.close()"
+          aria-label="Fermer l’aperçu"
+          title="Fermer l’aperçu"
+        >
+          <app-icon [path]="icons.close" />
+        </button>
+      </header>
+      @if (enlarged()) {
+        <img [src]="src()" [alt]="label()" referrerpolicy="no-referrer" (error)="unavailable()" />
+      }
+    </dialog>
+  } @else {
+    <video
+      [src]="src()"
+      [attr.aria-label]="label()"
+      controls
+      playsinline
+      preload="metadata"
+      (error)="unavailable()"
+    ></video>
+  }
+}

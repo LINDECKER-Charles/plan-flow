@@ -1,6 +1,6 @@
 {
   "name": "plan-flow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -11,7 +11,8 @@
     "format": "prettier --write src public eslint.config.js angular.json package.json \"tsconfig*.json\"",
     "format:check": "prettier --check src public eslint.config.js angular.json package.json \"tsconfig*.json\"",
     "test:ci": "ng test --watch=false",
-    "desktop": "tauri dev",
+    "desktop": "tauri dev --config src-tauri/test.conf.json",
+    "build:test": "node scripts/build-test.mjs",
     "licenses": "node scripts/third-party-licenses.mjs",
     "build:desktop": "cargo build --locked --release -p plan-flow-cli && npm run licenses && tauri build --config src-tauri/bundle.windows.json --bundles nsis"
   },

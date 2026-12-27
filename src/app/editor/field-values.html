@@ -17,8 +17,7 @@
           class="nsd-field"
           rows="3"
           [attr.aria-label]="label"
-          [readOnly]="frozen()"
-          [placeholder]="frozen() ? 'Non renseigné' : 'Saisir le texte…'"
+          placeholder="Saisir le texte…"
           [ngModel]="value"
           (ngModelChange)="setValue(i, $event)"
         ></textarea>
@@ -26,8 +25,7 @@
         <input
           class="nsd-field"
           [attr.aria-label]="label"
-          [readOnly]="frozen()"
-          [placeholder]="frozen() ? 'Non renseigné' : files ? 'Chemin local ou lien' : 'https://…'"
+          [placeholder]="files ? 'Chemin local ou lien' : 'https://…'"
           [ngModel]="value"
           (ngModelChange)="setValue(i, $event)"
           [title]="value"
@@ -42,7 +40,7 @@
             <app-icon [path]="icons.open" />
           </button>
         }
-        @if (files && !frozen()) {
+        @if (files) {
           <button
             class="nsd-button nsd-button--icon nsd-button--secondary"
             [title]="value.trim() ? 'Remplacer le fichier' : 'Parcourir les fichiers'"
@@ -54,7 +52,7 @@
           </button>
         }
       }
-      @if (!frozen() && count && (count > 1 || value)) {
+      @if (count && (count > 1 || value)) {
         <button
           class="nsd-button nsd-button--icon"
           title="Retirer la valeur"
@@ -65,7 +63,14 @@
         </button>
       }
     </div>
-    @if (!files && !frozen() && links().length && (item.kind === 'text' || !value.trim())) {
+    @if ((item.kind === 'image' || item.kind === 'video') && value.trim()) {
+      @defer (on viewport) {
+        <app-media-preview [kind]="item.kind" [value]="value" [label]="label" />
+      } @placeholder {
+        <span class="nsd-body-sm nsd-subdued">Chargement de l’aperçu…</span>
+      }
+    }
+    @if (!files && links().length && (item.kind === 'text' || !value.trim())) {
       <div class="actions suggestions">
         <span>Insérer un lien</span>
         @for (link of links(); track link.id) {
@@ -82,7 +87,7 @@
     }
   }
 }
-@if (!frozen() && hasRoom && count && !blank) {
+@if (hasRoom && count && !blank) {
   <div class="actions">
     @if (files) {
       <button

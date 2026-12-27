@@ -12,20 +12,20 @@ import {
   mdiTextBoxOutline,
 } from '@mdi/js';
 import { Icon } from '../icon';
+import { MediaPreview } from '../media-preview';
 import { openUrl, pickFiles } from '../ipc';
 import type { Field, Step } from '../model';
 import { requirement, webUrl } from './editor-state';
 
 @Component({
   selector: 'app-field-values',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, MediaPreview],
   templateUrl: './field-values.html',
   styleUrl: './field-values.scss',
 })
 export class FieldValues {
   readonly field = input.required<Field>();
   readonly links = input<Step[]>([]);
-  readonly frozen = input(false);
   readonly changed = output<void>();
   readonly remove = output<number>();
   readonly error = signal('');

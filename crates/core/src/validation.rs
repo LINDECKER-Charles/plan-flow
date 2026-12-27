@@ -114,7 +114,7 @@ pub(super) fn validate(
         if template {
             doc.template_id.is_none() && doc.scheduled_at.is_none()
         } else {
-            doc.kind == "publication" && !doc.frozen
+            doc.kind == "publication"
         },
         "Type ou lien de modèle invalide",
     )?;
@@ -124,7 +124,26 @@ pub(super) fn validate(
             "Date locale invalide",
         )?;
     }
-    check(!doc.frozen || !doc.steps.is_empty(), "Modèle vide")?;
+    if let Some(icon) = &doc.icon {
+        check(valid_value("image", icon), "Icône invalide")?;
+    }
+    let mut seen = HashSet::new();
+    doc.tags = doc
+        .tags
+        .iter()
+        .map(|tag| tag.trim())
+        .filter(|tag| !tag.is_empty() && seen.insert(tag.to_lowercase()))
+        .map(str::to_owned)
+        .collect();
+    check(
+        doc.tags.len() <= 32
+            && doc
+                .tags
+                .iter()
+                .all(|tag| tag.chars().count() <= 48 && nonempty(tag)),
+        "Maximum de 32 tags de 48 caractères chacun",
+    )?;
+    let mut publication_started = false;
     let mut ids = HashSet::new();
     let mut pending = false;
     for (index, step) in doc.steps.iter_mut().enumerate() {
@@ -142,6 +161,15 @@ pub(super) fn validate(
         check(
             !template || step.proof.is_empty(),
             "Preuve interdite sur un modèle",
+        )?;
+        match step.phase.as_str() {
+            "publication" => publication_started = true,
+            "preparation" => check(!publication_started, "Préparer avant de publier")?,
+            _ => return Err(super::Error::Invalid("Phase invalide")),
+        }
+        check(
+            !step.skipped || (step.optional && !step.done),
+            "Seule une étape facultative non validée peut être passée",
         )?;
         let mut fields = HashSet::new();
         for field in &step.fields {
@@ -170,14 +198,17 @@ pub(super) fn validate(
                 )?;
             }
         }
-        if step.done {
+        if step.done || step.skipped {
             check(!template && !pending, "Valider les étapes dans l’ordre")?;
             check(
-                nonempty(&step.proof) && (step.proof_kind != "url" || public_url(&step.proof)),
+                step.skipped
+                    || (nonempty(&step.proof)
+                        && (step.proof_kind != "url" || public_url(&step.proof))),
                 "Preuve obligatoire ou URL HTTP(S) invalide",
             )?;
             let old = previous.and_then(|d| d.steps.get(index)).filter(|s| {
-                s.done
+                s.done == step.done
+                    && s.skipped == step.skipped
                     && s.id == step.id
                     && s.proof == step.proof
                     && s.proof_kind == step.proof_kind

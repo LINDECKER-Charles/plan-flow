@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod media;
+mod tray;
+
 use plan_flow_core::{Document, HistoryEntry, Store, default_path};
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Manager, State};
 
 struct Database(Mutex<Result<Store, String>>);
 
@@ -37,9 +40,14 @@ fn history(state: State<'_, Database>, id: String) -> Result<Vec<HistoryEntry>, 
 #[tauri::command]
 fn paths() -> Result<(String, String), String> {
     let db = default_path().map_err(|e| e.to_string())?;
+    let binary = if cfg!(feature = "test-edition") {
+        "plan-flow-test-cli"
+    } else {
+        "plan-flow-cli"
+    };
     let cli = std::env::current_exe()
         .map_err(|e| e.to_string())?
-        .with_file_name(format!("plan-flow-cli{}", std::env::consts::EXE_SUFFIX));
+        .with_file_name(format!("{binary}{}", std::env::consts::EXE_SUFFIX));
     Ok((db.display().to_string(), cli.display().to_string()))
 }
 
@@ -47,18 +55,8 @@ fn paths() -> Result<(String, String), String> {
 async fn pick_files(kind: String, multiple: bool) -> Vec<String> {
     let dialog = rfd::AsyncFileDialog::new().set_title("Choisir les fichiers de la publication");
     let dialog = match kind.as_str() {
-        "image" => dialog.add_filter(
-            "Illustrations",
-            &[
-                "png", "jpg", "jpeg", "webp", "gif", "avif", "bmp", "tiff", "tif", "heic", "svg",
-            ],
-        ),
-        "video" => dialog.add_filter(
-            "Vidéos",
-            &[
-                "mp4", "m4v", "mov", "webm", "mkv", "avi", "wmv", "flv", "mpg", "mpeg",
-            ],
-        ),
+        "image" => dialog.add_filter("Illustrations", media::IMAGES),
+        "video" => dialog.add_filter("Vidéos", media::VIDEOS),
         _ => dialog,
     };
     let files = if multiple {
@@ -73,15 +71,39 @@ async fn pick_files(kind: String, multiple: bool) -> Vec<String> {
 }
 
 fn main() {
-    let store = default_path()
-        .and_then(|path| Store::open(&path))
-        .map_err(|e| e.to_string());
+    let context = tauri::generate_context!();
+    assert_eq!(
+        cfg!(feature = "test-edition"),
+        context.config().identifier == "io.github.lindecker-charles.plan-flow.test",
+        "La configuration Tauri et la fonctionnalité test-edition doivent désigner la même édition de Plan Flow."
+    );
     tauri::Builder::default()
-        .manage(Database(Mutex::new(store)))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::show_main(app);
+        }))
+        .setup(|app| {
+            let store = default_path()
+                .and_then(|path| Store::open(&path))
+                .map_err(|e| e.to_string());
+            app.manage(Database(Mutex::new(store)));
+            if let Err(error) = tray::create(app.handle()) {
+                eprintln!("Icône de notification indisponible : {error}");
+            }
+            Ok(())
+        })
+        .on_window_event(tray::on_window_event)
+        .manage(media::MediaFiles::default())
+        .register_asynchronous_uri_scheme_protocol("planmedia", media::serve)
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            list, save, delete, history, paths, pick_files
+            list,
+            save,
+            delete,
+            history,
+            paths,
+            pick_files,
+            media::preview_media
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Impossible de démarrer Plan Flow");
 }

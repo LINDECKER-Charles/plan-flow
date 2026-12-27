@@ -1,0 +1,86 @@
+<button type="button" class="trigger" aria-label="Choisir l’icône du calendrier" (click)="open()">
+  @if (document().icon; as icon) {
+    <app-thumbnail [source]="icon" [size]="52" />
+    <app-icon class="edit" [path]="icons.mdiPencil" [size]="14" />
+  } @else {
+    <app-icon [path]="icons.mdiImagePlus" [size]="20" />Icône
+  }
+</button>
+<dialog #modal aria-labelledby="icon-heading" (close)="opened.set(false)">
+  <h2 class="nsd-heading-xs" id="icon-heading">Icône du calendrier</h2>
+  <button
+    type="button"
+    class="nsd-button nsd-button--icon close"
+    aria-label="Fermer"
+    (click)="modal.close()"
+  >
+    <app-icon [path]="icons.mdiClose" />
+  </button>
+  @if (opened()) {
+    @if (choices.length) {
+      <h3 class="nsd-label">Images liées</h3>
+      <div class="gallery">
+        @for (path of choices; track path) {
+          <button
+            type="button"
+            [attr.aria-label]="'Choisir l’image ' + ($index + 1)"
+            [attr.aria-pressed]="source() === path"
+            (click)="select(path)"
+          >
+            <app-thumbnail [source]="path" [size]="64" />
+          </button>
+        }
+      </div>
+    }
+    <label class="nsd-label" for="icon-source">Chemin local ou lien direct vers une image</label>
+    <div class="row">
+      @if (source()) {
+        <app-thumbnail
+          [source]="source()"
+          [size]="44"
+          (loaded)="available.set($event)"
+          (failed)="error.set('Impossible d’afficher cette image. Vérifiez le lien ou le format.')"
+        />
+      }
+      <input
+        id="icon-source"
+        class="nsd-field"
+        #pathInput
+        [value]="source()"
+        (input)="select(pathInput.value)"
+        placeholder="https://…"
+      />
+      @if (desktop) {
+        <button
+          class="nsd-button nsd-button--icon nsd-button--secondary"
+          type="button"
+          aria-label="Parcourir les images"
+          (click)="browse()"
+        >
+          <app-icon [path]="icons.mdiFolderOpenOutline" [size]="20" />
+        </button>
+      }
+    </div>
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    <footer>
+      @if (document().icon) {
+        <button class="nsd-button nsd-button--sm remove" type="button" (click)="apply(null)">
+          Retirer l’icône
+        </button>
+      }
+      <button class="nsd-button nsd-button--secondary" type="button" (click)="modal.close()">
+        Annuler
+      </button>
+      <button
+        class="nsd-button nsd-button--primary"
+        type="button"
+        [disabled]="!source() || source() !== available()"
+        (click)="apply(source())"
+      >
+        Choisir cette image
+      </button>
+    </footer>
+  }
+</dialog>

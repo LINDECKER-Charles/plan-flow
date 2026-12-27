@@ -7,7 +7,7 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const USAGE: &str = "plan-flow-cli [--db PATH] [--actor NAME] list|due [YYYY-MM-DDTHH:mm]|get ID|history ID|save|instantiate ID|delete ID REV|complete ID REV STEP|reopen ID REV STEP";
+const USAGE: &str = "plan-flow-cli [--db PATH] [--actor NAME] list|due [YYYY-MM-DDTHH:mm]|get ID|history ID|save|instantiate ID|delete ID REV|complete ID REV STEP|skip ID REV STEP|reopen ID REV STEP";
 
 fn input() -> Result<String> {
     let mut body = String::new();
@@ -57,7 +57,7 @@ fn run() -> Result<Value> {
             let mut due = Vec::new();
             for doc in db.list()? {
                 if doc.kind == "publication"
-                    && (doc.steps.is_empty() || doc.steps.iter().any(|s| !s.done))
+                    && (doc.steps.is_empty() || doc.steps.iter().any(|s| !s.done && !s.skipped))
                     && let Some(date) = &doc.scheduled_at
                     && chrono::NaiveDateTime::parse_from_str(date, "%Y-%m-%dT%H:%M")? <= cutoff
                 {
@@ -75,7 +75,7 @@ fn run() -> Result<Value> {
             db.delete(id, rev.parse()?, &actor)?;
             Ok(json!({"deleted":id}))
         }
-        [action @ ("complete" | "reopen"), id, rev, step_id] => {
+        [action @ ("complete" | "skip" | "reopen"), id, rev, step_id] => {
             let mut doc = get(&mut db, id)?;
             if doc.rev != rev.parse::<u64>()? {
                 return Err("Conflit de révision".into());
@@ -88,9 +88,16 @@ fn run() -> Result<Value> {
             if *action == "complete" {
                 doc.steps[index].proof = serde_json::from_str(&input()?)?;
                 doc.steps[index].done = true;
+                doc.steps[index].skipped = false;
+            } else if *action == "skip" {
+                if doc.steps[index].done {
+                    return Err("Rouvrir l’étape avant de la passer".into());
+                }
+                doc.steps[index].skipped = true;
             } else {
                 for step in &mut doc.steps[index..] {
                     step.done = false;
+                    step.skipped = false;
                 }
             }
             Ok(json!(db.save(doc, &actor)?))

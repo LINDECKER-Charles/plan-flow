@@ -1,8 +1,11 @@
-<ion-app>
+<ion-app appButtonTooltips>
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">
         <img src="logo.svg" alt="" width="32" height="32" /><span>Plan Flow</span>
+        @if (testEdition()) {
+          <small class="test-badge">Test</small>
+        }
       </div>
       <nav aria-label="Navigation principale">
         @for (item of pages; track item.id) {
@@ -24,11 +27,27 @@
       <header class="top">
         <h1 class="nsd-heading-xs nsd-truncate">{{ heading() }}</h1>
         @if (current(); as doc) {
-          @if (doc.frozen) {
-            <button class="nsd-button nsd-button--primary nsd-button--sm" (click)="use(doc)">
+          @if (doc.kind === 'template' && doc.rev) {
+            <button
+              class="nsd-button nsd-button--primary nsd-button--sm"
+              [disabled]="dirty() || busy()"
+              [attr.data-tooltip]="
+                dirty()
+                  ? 'Enregistrez le modèle pour l’utiliser'
+                  : 'Créer une publication à partir du modèle'
+              "
+              (click)="use(doc)"
+            >
               <app-icon [path]="icons.mdiCalendarPlus" /> Utiliser
             </button>
-            <button class="nsd-button nsd-button--secondary nsd-button--sm" (click)="clone(doc)">
+            <button
+              class="nsd-button nsd-button--secondary nsd-button--sm"
+              [disabled]="dirty() || busy()"
+              [attr.data-tooltip]="
+                dirty() ? 'Enregistrez le modèle pour le dupliquer' : 'Dupliquer ce modèle'
+              "
+              (click)="clone(doc)"
+            >
               <app-icon [path]="icons.mdiContentCopy" /> Dupliquer
             </button>
           }
@@ -44,7 +63,16 @@
           }
         }
         <span class="sync" [class.problem]="problem()"
-          ><i></i>{{ problem() ? 'Indisponible' : desktop ? 'Base locale' : 'Aperçu web' }}</span
+          ><i></i
+          >{{
+            problem()
+              ? 'Indisponible'
+              : desktop
+                ? testEdition()
+                  ? 'Base de test'
+                  : 'Base locale'
+                : 'Aperçu web'
+          }}</span
         >
         <button
           class="nsd-button nsd-button--icon"
@@ -75,15 +103,17 @@
         } @else if (current(); as doc) {
           <app-editor
             [document]="doc"
+            [tagOptions]="tags()"
             [saving]="busy()"
             [error]="editError()"
             (save)="persist($event)"
-            (dirty)="dirty = $event"
+            (dirty)="dirty.set($event)"
             (back)="go(page())"
           />
         } @else if (page() === 'calendar') {
           <app-calendar
             [publications]="publications()"
+            [(tag)]="tag"
             [(day)]="day"
             (create)="plan($event)"
             (draft)="plan(null)"
@@ -155,6 +185,8 @@
           </section>
         } @else {
           <app-library
+            [(tag)]="tag"
+            [(grouped)]="grouped"
             [documents]="page() === 'publication' ? publications() : models()"
             [kind]="page() === 'publication' ? 'publication' : 'template'"
             (create)="page() === 'publication' ? plan(null) : newTemplate()"
@@ -185,16 +217,20 @@
           <p>Le {{ displayDate(date() + 'T18:00') }} · Horaire modifiable</p>
         }
         <h3 class="nsd-title-xs">Utiliser un modèle</h3>
-        @for (model of frozen(); track model.id) {
+        @for (model of models(); track model.id) {
           <button class="choice" (click)="start(model)">
-            <app-icon [path]="icons.mdiCalendarPlus" [size]="24" />
+            @if (model.icon) {
+              <app-thumbnail [source]="model.icon" [size]="40" />
+            } @else {
+              <app-icon [path]="icons.mdiCalendarPlus" [size]="24" />
+            }
             <span
               ><strong>{{ model.title }}</strong
               ><small>{{ model.steps.length }} étapes · {{ model.steps[0]?.title }}</small></span
             ><app-icon [path]="icons.mdiArrowRight" />
           </button>
         } @empty {
-          <p>Figez un modèle pour le retrouver ici.</p>
+          <p>Créez un modèle pour le retrouver ici.</p>
         }
         <button class="choice" (click)="start()">
           <app-icon [path]="icons.mdiFileOutline" [size]="24" /><span
@@ -205,7 +241,12 @@
           <h3 class="nsd-title-xs">Placer un brouillon</h3>
           @for (draft of drafts(); track draft.id) {
             <button class="choice" (click)="close(); move({ doc: draft, day: date()! })">
-              <app-icon [path]="icons.mdiPlus" /><strong>{{ draft.title }}</strong>
+              @if (draft.icon) {
+                <app-thumbnail [source]="draft.icon" [size]="36" />
+              } @else {
+                <app-icon [path]="icons.mdiPlus" />
+              }
+              <strong>{{ draft.title }}</strong>
             </button>
           }
         }

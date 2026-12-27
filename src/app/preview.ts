@@ -9,7 +9,23 @@ interface Preview {
 }
 function read(): Preview {
   const snapshot = localStorage.getItem(key);
-  if (snapshot) return JSON.parse(snapshot) as Preview;
+  if (snapshot) {
+    const db = JSON.parse(snapshot) as Preview;
+    for (const doc of db.docs) {
+      Reflect.deleteProperty(doc, 'frozen');
+      doc.icon ??= null;
+      doc.tags ??= [];
+      for (const [index, step] of doc.steps.entries()) {
+        step.phase ??=
+          index === 0 && step.id === '04000000-0000-4000-8000-000000000004'
+            ? 'preparation'
+            : 'publication';
+        step.skipped ??= false;
+        step.optional ??= false;
+      }
+    }
+    return db;
+  }
   return { docs: [{ ...(structuredClone(starter) as Document), rev: 1 }], log: {} };
 }
 
@@ -33,16 +49,15 @@ export const preview = {
     const doc = structuredClone(source);
     const db = read();
     const prior = check(doc, db);
-    if (prior?.frozen) throw new Error('Modèle figé');
     doc.rev++;
     for (const step of doc.steps) {
-      if (step.done && !step.doneAt) {
+      if ((step.done || step.skipped) && !step.doneAt) {
         step.doneAt = new Date().toISOString();
         step.doneBy = 'Aperçu';
       }
     }
     db.docs.unshift(doc);
-    commit(db, doc, prior ? (doc.frozen ? 'freeze' : 'update') : 'create');
+    commit(db, doc, prior ? 'update' : 'create');
     return doc;
   },
   delete(doc: Document) {

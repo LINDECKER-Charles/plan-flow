@@ -51,7 +51,8 @@ export async function guardWindow(canClose: () => boolean) {
   }
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   const current = getCurrentWindow();
-  await current.onCloseRequested((event) => {
-    if (!canClose()) event.preventDefault();
+  const { listen } = await import('@tauri-apps/api/event');
+  await listen('plan-flow-quit', async () => {
+    if (canClose()) await current.destroy();
   });
 }

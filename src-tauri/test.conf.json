@@ -1,0 +1,19 @@
+{
+  "productName": "Plan Flow Test",
+  "identifier": "io.github.lindecker-charles.plan-flow.test",
+  "mainBinaryName": "plan-flow-test",
+  "build": { "features": ["test-edition"] },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "Plan Flow Test",
+      "width": 1400,
+      "height": 890,
+      "minWidth": 760,
+      "minHeight": 580,
+      "center": true,
+      "backgroundColor": "#0f0f10",
+      "dragDropEnabled": false
+    }]
+  }
+}
