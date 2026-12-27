@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../target/release/plan-flow-cli.exe": "plan-flow-cli.exe",
+      "../docs/cli.md": "cli.md",
+      "../target/third-party-licenses.txt": "third-party-licenses.txt"
+    }
+  }
+}
