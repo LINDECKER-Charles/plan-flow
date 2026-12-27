@@ -76,7 +76,7 @@
         @for (link of links(); track link.id) {
           <button
             class="nsd-button nsd-button--sm"
-            [disabled]="value.includes(link.proof)"
+            [disabled]="hasLink(link.proof)"
             [title]="link.proof"
             (click)="insert(i, link.proof)"
           >
@@ -86,6 +86,16 @@
       </div>
     }
   }
+}
+@if (files && media().length && (hasRoom || blank)) {
+  <div class="actions suggestions reuse">
+    <span>Reprendre de la préparation</span>
+    @for (value of media(); track value) {
+      <button class="nsd-button nsd-button--sm" [title]="value" (click)="reuse(value)">
+        <app-icon [path]="icons[item.kind]" /> {{ fileName(value) }}
+      </button>
+    }
+  </div>
 }
 @if (hasRoom && count && !blank) {
   <div class="actions">

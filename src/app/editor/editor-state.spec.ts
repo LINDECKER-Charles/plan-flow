@@ -6,7 +6,8 @@ import {
   progress,
   canMove,
   placeInPhase,
-  preparationLocked,
+  StepGraph,
+  containsLink,
   addTags,
   tagSuggestions,
 } from './editor-state';
@@ -14,6 +15,7 @@ import {
 function scenario(): Document {
   const step: Step = {
     id: 'step1',
+    dependsOn: [],
     title: 'Préparer',
     phase: 'preparation',
     optional: false,
@@ -34,6 +36,7 @@ function scenario(): Document {
       {
         ...step,
         id: 'step2',
+        dependsOn: ['step1'],
         title: 'Publier',
         phase: 'publication',
         proofKind: 'url',
@@ -44,6 +47,14 @@ function scenario(): Document {
 }
 
 describe('Éditeur de publication', () => {
+  it('reconnaît le lien exact au milieu du texte, sans confondre deux numéros de mod', () => {
+    const url = 'https://example.org/mods/10';
+    expect(containsLink('Voir (' + url + '/).', url)).toBe(true);
+    expect(containsLink(url + '0', url)).toBe(false);
+    expect(containsLink('https://example.org/?url=' + url, url)).toBe(false);
+    expect(containsLink(url + '0 puis ' + url, url + '/')).toBe(true);
+  });
+
   it('distingue la préparation du contenu de la validation', () => {
     const step = scenario().steps[0]!;
     expect(progress(step)).toBe('0/1 champ prêt');
@@ -72,11 +83,8 @@ describe('Éditeur de publication', () => {
       expect.stringContaining('chemin'),
     );
     step.fields[0]!.values = ['F:\\Photos\\Mon visuel.JPG'];
-    expect(prepare(draft, 'finish', 0)).toHaveProperty(
-      'message',
-      expect.stringContaining('preuve'),
-    );
-    step.proof = 'Contrôlé';
+    expect(prepare(draft, 'finish', 0)).toHaveProperty('steps.0.done', true);
+    step.proof = 'Ancienne preuve';
     expect(prepare(draft, 'finish', 0)).toHaveProperty('steps.0.done', true);
     expect(step.done).toBe(false);
   });
@@ -102,6 +110,7 @@ describe('Éditeur de publication', () => {
   ])('refuse une preuve non publique (%s)', (proof) => {
     const draft = scenario();
     draft.steps.shift();
+    draft.steps[0]!.dependsOn = [];
     draft.steps[0]!.proof = proof;
     expect(prepare(draft, 'finish', 0)).toHaveProperty('message');
   });
@@ -125,7 +134,8 @@ describe('Éditeur de publication', () => {
     const draft = scenario();
     draft.kind = 'template';
     draft.icon = 'F:/Photos/thumbnail.png';
-    expect(prepare(draft, 'save', 0)).toEqual(draft);
+    draft.tags = ['Ancien'];
+    expect(prepare(draft, 'save', 0)).toEqual({ ...draft, tags: [], icon: null });
     draft.steps[0]!.optional = true;
     expect(prepare(draft, 'skip', 0)).toHaveProperty('message');
     expect(prepare(draft, 'finish', 0)).toHaveProperty('message');
@@ -177,18 +187,102 @@ describe('Éditeur de publication', () => {
     expect(extra.phase).toBe('publication');
   });
 
-  it('protège les étapes déjà traitées contre un déplacement ou une insertion en amont', () => {
+  it('insère une préparation indépendante après une publication traitée sans déplacer cette publication manuellement', () => {
     const { steps } = scenario();
     steps[0]!.done = true;
     Object.assign(steps[1]!, { optional: true, skipped: true });
     const extra = { ...steps[1]!, id: 'new', skipped: false };
-    expect(preparationLocked(steps)).toBe(true);
-    expect(placeInPhase(steps, extra, 'preparation')).toBe(-1);
-    expect(steps).toHaveLength(2);
+    expect(placeInPhase(steps, extra, 'preparation')).toBe(1);
+    expect(steps).toHaveLength(3);
     expect(placeInPhase(steps, extra, 'publication')).toBe(2);
     expect(canMove(steps, 2, -1)).toBe(false);
-    expect(placeInPhase(steps, extra, 'preparation')).toBe(2);
-    expect(extra.phase).toBe('publication');
+  });
+
+  it('valide une branche indépendante avec preuve et accepte un prérequis placé plus bas', () => {
+    const draft = scenario();
+    const second = draft.steps[1]!;
+    second.dependsOn = ['third'];
+    draft.steps.push({ ...second, id: 'third', dependsOn: [], optional: true });
+    expect(prepare(draft, 'finish', 2)).toHaveProperty(
+      'message',
+      expect.stringContaining('preuve'),
+    );
+    expect(prepare(draft, 'finish', 1)).toHaveProperty(
+      'message',
+      expect.stringContaining('prérequis'),
+    );
+    const skipped = prepare(draft, 'skip', 2);
+    if ('message' in skipped) throw new Error(skipped.message);
+    skipped.steps[1]!.proof = 'https://example.org/article';
+    expect(prepare(skipped, 'finish', 1)).toHaveProperty('steps.1.done', true);
+    expect(prepare(skipped, 'finish', 2)).toHaveProperty('message');
+  });
+
+  it('rouvre les descendants directs et indirects de toute position et préserve les autres branches', () => {
+    const draft = scenario();
+    const root = draft.steps[1]!;
+    Object.assign(root, { dependsOn: [], proof: 'https://example.org/mod', done: true });
+    draft.steps = [
+      { ...root, id: 'grandchild', dependsOn: ['child'] },
+      { ...root, id: 'child', dependsOn: [root.id], optional: true, skipped: true, done: false },
+      root,
+      { ...root, id: 'other', doneBy: 'Bob' },
+    ];
+    const result = prepare(draft, 'reopen', 2);
+    if ('message' in result) throw new Error(result.message);
+    expect(result.steps.map((s) => s.done || s.skipped)).toEqual([false, false, false, true]);
+    expect(result.steps[3]).toEqual(draft.steps[3]);
+    expect(result.steps[0]?.proof).toBe(root.proof);
+  });
+
+  it.each([
+    ['doublon', ['step1', 'step1']],
+    ['inconnue', ['absent']],
+    ['auto-référence', ['step2']],
+  ] as const)('refuse une dépendance invalide (%s)', (_, ids) => {
+    const draft = scenario();
+    draft.steps[1]!.dependsOn = [...ids];
+    expect(prepare(draft, 'save', 1)).toMatchObject({ step: 1, setup: true });
+  });
+
+  it('exclut les cycles transitifs et les dépendances de préparation vers une publication', () => {
+    const draft = scenario();
+    const [first, second] = draft.steps as [Step, Step];
+    first.dependsOn = [second.id];
+    expect(prepare(draft, 'save', 0)).toHaveProperty(
+      'message',
+      expect.stringContaining('préparation'),
+    );
+    first.phase = 'publication';
+    draft.steps.push({ ...second, id: 'third', dependsOn: [second.id] });
+    first.dependsOn = ['third'];
+    expect(prepare(draft, 'save', 0)).toHaveProperty(
+      'message',
+      expect.stringContaining('circulaire'),
+    );
+    first.dependsOn = [];
+    expect(new StepGraph(draft.steps).choices(first)).toEqual([]);
+    expect(placeInPhase(draft.steps, second, 'preparation')).toBe(1);
+    expect(second.phase).toBe('publication');
+  });
+
+  it('propose les preuves des ancêtres et retire uniquement le réglage invalidé', () => {
+    const draft = scenario();
+    const [first, second] = draft.steps as [Step, Step];
+    Object.assign(first, { phase: 'publication', proofKind: 'url' });
+    const field = {
+      ...first.fields[0]!,
+      kind: 'text' as const,
+      values: ['Légende'],
+      linkFrom: first.id,
+    };
+    const third = { ...second, id: 'final', dependsOn: [second.id], fields: [field] };
+    draft.steps.push(third);
+    expect(new StepGraph(draft.steps).linkSources(third)).toEqual([first, second]);
+    second.dependsOn = [];
+    new StepGraph(draft.steps).clearInvalidSources();
+    expect(field.linkFrom).toBeUndefined();
+    expect(field.values).toEqual(['Légende']);
   });
 
   it('refuse une publication avant une préparation et un saut hors ordre', () => {

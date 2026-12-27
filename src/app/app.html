@@ -103,6 +103,7 @@
         } @else if (current(); as doc) {
           <app-editor
             [document]="doc"
+            [initialStep]="initialStep()"
             [tagOptions]="tags()"
             [saving]="busy()"
             [error]="editError()"
@@ -125,8 +126,8 @@
             <h2 class="nsd-heading-sm">Travailler avec un agent</h2>
             <p>
               Programmez Claude ou Codex dans votre outil habituel. L’agent peut consulter les
-              échéances, remplir une publication et joindre une preuve à chaque étape, même si Plan
-              Flow est fermé.
+              échéances, remplir une publication et joindre une preuve aux étapes de publication,
+              même si Plan Flow est fermé.
             </p>
             <article>
               <h3 class="nsd-heading-xs">Accès local</h3>
@@ -187,6 +188,10 @@
           <app-library
             [(tag)]="tag"
             [(grouped)]="grouped"
+            [(tracking)]="tracking"
+            [(trackingPhase)]="trackingPhase"
+            [(filter)]="statusFilter"
+            (openStep)="open($event.doc, true, $event.id)"
             [documents]="page() === 'publication' ? publications() : models()"
             [kind]="page() === 'publication' ? 'publication' : 'template'"
             (create)="page() === 'publication' ? plan(null) : newTemplate()"
@@ -219,11 +224,7 @@
         <h3 class="nsd-title-xs">Utiliser un modèle</h3>
         @for (model of models(); track model.id) {
           <button class="choice" (click)="start(model)">
-            @if (model.icon) {
-              <app-thumbnail [source]="model.icon" [size]="40" />
-            } @else {
-              <app-icon [path]="icons.mdiCalendarPlus" [size]="24" />
-            }
+            <app-icon [path]="icons.mdiCalendarPlus" [size]="24" />
             <span
               ><strong>{{ model.title }}</strong
               ><small>{{ model.steps.length }} étapes · {{ model.steps[0]?.title }}</small></span

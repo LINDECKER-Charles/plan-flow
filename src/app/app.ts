@@ -70,9 +70,13 @@ export class App {
   readonly heading = computed(() => pages.find((p) => p.id === this.page())?.label);
   readonly day = signal(localDay(new Date()));
   readonly docs = signal<Document[]>([]);
-  readonly tags = computed(() => tagNames(this.docs()));
+  readonly tags = computed(() => tagNames(this.publications()));
   readonly tag = signal('');
   readonly grouped = signal(false);
+  readonly tracking = signal(false);
+  readonly trackingPhase = signal('');
+  readonly statusFilter = signal('');
+  readonly initialStep = signal<string | null>(null);
   readonly publications = computed(() => this.docs().filter((d) => d.kind === 'publication'));
   readonly models = computed(() => this.docs().filter((d) => d.kind === 'template'));
   readonly drafts = computed(() => this.publications().filter((d) => !d.scheduledAt));
@@ -191,7 +195,8 @@ export class App {
     });
   }
 
-  open(doc: Document, scroll = true) {
+  open(doc: Document, scroll = true, step: string | null = null) {
+    this.initialStep.set(step);
     this.close();
     this.current.set(doc);
     this.dirty.set(false);

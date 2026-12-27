@@ -19,6 +19,7 @@ import { Icon } from '../icon';
 import { matchesTag, tagNames, TagFilter } from '../tag-filter';
 import { Thumbnail } from '../thumbnail';
 import { displayDate, status, handled, phaseCounts } from '../documents';
+import { Tracking, nexusIncomplete } from './tracking';
 import type { Document } from '../model';
 
 function normalize(value: string) {
@@ -27,7 +28,7 @@ function normalize(value: string) {
 
 @Component({
   selector: 'app-library',
-  imports: [Icon, Thumbnail, TagFilter],
+  imports: [Icon, Thumbnail, TagFilter, Tracking],
   templateUrl: './library.html',
   styleUrl: './library.scss',
 })
@@ -40,6 +41,8 @@ export class Library {
   protected readonly tags = computed(() => tagNames(this.documents()));
   readonly create = output<void>();
   readonly open = output<Document>();
+  readonly openStep = output<{ doc: Document; id: string }>();
+  readonly trackingPhase = model('');
   readonly use = output<Document>();
   readonly duplicate = output<Document>();
   readonly remove = output<Document>();
@@ -69,11 +72,14 @@ export class Library {
     other: 'Autre',
   };
   protected readonly template = computed(() => this.kind() === 'template');
+  readonly tracking = model(false);
+  protected readonly matrix = computed(() => !this.template() && this.tracking());
+  protected readonly nexusFilter = 'Nexus publié · à compléter';
   protected readonly options = computed(() =>
-    this.template() ? [] : ['Sans date', 'Planifiée', 'En cours', 'Terminée'],
+    this.template() ? [] : ['Sans date', 'Planifiée', 'En cours', 'Terminée', this.nexusFilter],
   );
   protected readonly query = signal('');
-  protected readonly filter = signal('');
+  readonly filter = model('');
   protected readonly rows = computed(() =>
     this.documents().map((doc) => {
       const channels = [...new Set(doc.steps.map((step) => step.channel))].filter(
@@ -105,7 +111,7 @@ export class Library {
     return this.rows().filter(
       (row) =>
         (this.template() || matchesTag(row.doc, this.tag())) &&
-        (!state || state === row.state) &&
+        (!state || (state === this.nexusFilter ? nexusIncomplete(row.doc) : state === row.state)) &&
         row.search.includes(term),
     );
   });
@@ -113,7 +119,8 @@ export class Library {
   protected readonly groups = computed(() => {
     const rows = this.visible();
     if (!rows.length) return [];
-    if (this.template() || !this.grouped() || this.tag()) return [{ key: 'list', title: '', rows }];
+    if (this.template() || !this.grouped() || this.tag())
+      return [{ key: 'list', title: '', rows, docs: rows.map((row) => row.doc) }];
     const byTag = new Map<string, typeof rows>();
     for (const row of rows) {
       for (const tag of row.doc.tags.length ? row.doc.tags : ['']) {
@@ -125,7 +132,9 @@ export class Library {
     return [...this.tags(), ''].flatMap((title) => {
       const key = title.toLowerCase();
       const items = byTag.get(key);
-      return items ? [{ key, title: title || 'Sans tag', rows: items }] : [];
+      return items
+        ? [{ key, title: title || 'Sans tag', rows: items, docs: items.map((row) => row.doc) }]
+        : [];
     });
   });
   protected reset() {

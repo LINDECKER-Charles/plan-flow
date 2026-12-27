@@ -24,6 +24,8 @@ import {
   mdiSkipNext,
   mdiSkipNextCircleOutline,
   mdiOpenInNew,
+  mdiLockOutline,
+  mdiLinkVariant,
   mdiPlus,
   mdiTuneVariant,
   mdiUndoVariant,
@@ -39,7 +41,7 @@ import {
   webUrl,
   progress,
   canMove,
-  preparationLocked,
+  StepGraph,
   placeInPhase,
 } from './editor-state';
 import { FieldValues } from './field-values';
@@ -53,8 +55,9 @@ import { TagsEditor } from './tags-editor';
 })
 export class Editor implements OnChanges {
   readonly document = input.required<Document>();
+  readonly initialStep = input<string | null>(null);
   readonly tagOptions = input<string[]>([]);
-  readonly tagsEditor = viewChild.required(TagsEditor);
+  readonly tagsEditor = viewChild(TagsEditor);
   readonly saving = input(false);
   readonly error = input('');
   readonly save = output<Document>();
@@ -79,6 +82,8 @@ export class Editor implements OnChanges {
     alert: mdiAlertCircleOutline,
     unschedule: mdiCalendarRemoveOutline,
     open: mdiOpenInNew,
+    blocked: mdiLockOutline,
+    link: mdiLinkVariant,
   };
   readonly channels: Record<Channel, string> = {
     nexus: 'Nexus Mods',
@@ -113,15 +118,55 @@ export class Editor implements OnChanges {
     });
   }
 
-  get preparationLocked() {
-    return preparationLocked(this.draft.steps);
+  get graph() {
+    return new StepGraph(this.draft.steps);
   }
 
   get links() {
-    return this.draft.steps
-      .slice(0, this.active)
-      .filter((step) => step.done && step.proofKind === 'url' && webUrl(step.proof));
+    const current = this.draft.steps[this.active];
+    const seen = new Set<string>();
+    return this.draft.steps.filter((step) => {
+      const url = step.proof.trim();
+      if (
+        step === current ||
+        !step.done ||
+        step.proofKind !== 'url' ||
+        !webUrl(url) ||
+        seen.has(url)
+      ) {
+        return false;
+      }
+      seen.add(url);
+      return true;
+    });
   }
+
+  preparedMedia(field: Field) {
+    if (field.kind === 'text' || field.kind === 'url') return [];
+    const values = this.draft.steps
+      .filter((step) => step.phase === 'preparation' && step.done)
+      .flatMap((step) => step.fields)
+      .filter((source) => source.kind === field.kind)
+      .flatMap((source) => source.values.map((value) => value.trim()))
+      .filter((value) => value && !field.values.some((v) => v.trim() === value));
+    return [...new Set(values)];
+  }
+
+  connectionsChanged() {
+    this.graph.clearInvalidSources();
+    this.changed();
+  }
+
+  toggleDependency(step: Step, candidate: Step) {
+    if (handled(step)) return;
+    if (step.dependsOn.includes(candidate.id)) {
+      step.dependsOn = step.dependsOn.filter((id) => id !== candidate.id);
+    } else if (this.graph.choices(step).includes(candidate)) {
+      step.dependsOn = [...step.dependsOn, candidate.id];
+    }
+    this.connectionsChanged();
+  }
+
   readonly warning = signal('');
   readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   confirmation?: { title: string; detail: string; label: string; accept: () => void };
@@ -145,10 +190,11 @@ export class Editor implements OnChanges {
       this.dateIncomplete = false;
       this.warning.set('');
       if (!same || this.advance) {
-        this.active = this.completed < current.steps.length ? this.completed : 0;
-        if (this.advance && same && this.completed === current.steps.length) {
-          this.active = Math.max(0, this.completed - 1);
-        }
+        const requested = !same
+          ? current.steps.findIndex((step) => step.id === this.initialStep())
+          : -1;
+        const ready = requested >= 0 ? requested : this.graph.firstReady();
+        this.active = current.kind === 'template' ? 0 : ready >= 0 ? ready : same ? this.active : 0;
         this.setup = current.kind === 'template';
       } else {
         this.active = Math.min(this.active, Math.max(0, current.steps.length - 1));
@@ -175,9 +221,10 @@ export class Editor implements OnChanges {
 
   submit(action: Action = 'save') {
     if (this.saving()) return;
-    if (!this.tagsEditor().commit()) {
-      this.warning.set(this.tagsEditor().error);
-      this.tagsEditor().focus();
+    const tags = this.tagsEditor();
+    if (tags && !tags.commit()) {
+      this.warning.set(tags.error);
+      tags.focus();
       return;
     }
     if (this.dateIncomplete) {
@@ -204,9 +251,17 @@ export class Editor implements OnChanges {
   }
 
   reopen() {
+    const step = this.draft.steps[this.active];
+    if (!step || !handled(step)) return;
+    const affected = [...this.graph.branch(step)].filter((s) => s !== step && handled(s));
+    const detail = affected.length
+      ? 'Les étapes qui en dépendent seront aussi rouvertes : ' +
+        affected.map((s) => s.title).join(', ') +
+        '.'
+      : 'Seule cette étape repassera en attente.';
     this.ask(
       'Rouvrir cette étape ?',
-      'Cette étape et les suivantes repasseront en attente. Le contenu et les preuves seront conservés.',
+      detail + ' Le contenu et les preuves seront conservés.',
       'Rouvrir et enregistrer',
       () => this.submit('reopen'),
     );
@@ -218,11 +273,11 @@ export class Editor implements OnChanges {
   }
 
   addStep(phase: Step['phase']) {
-    if (phase === 'preparation' && this.preparationLocked) return;
     const step: Step = {
       id: crypto.randomUUID(),
       title: '',
       phase,
+      dependsOn: [],
       optional: false,
       skipped: false,
       channel: 'other',
@@ -239,10 +294,9 @@ export class Editor implements OnChanges {
   }
 
   changePhase(step: Step, phase: Step['phase']) {
-    if (step.phase === phase || handled(step)) return;
-    if (phase === 'preparation' && this.preparationLocked) return;
+    if (step.phase === phase || handled(step) || this.graph.phaseConflict(step, phase)) return;
     this.active = placeInPhase(this.draft.steps, step, phase);
-    this.changed();
+    this.connectionsChanged();
   }
 
   move(delta: -1 | 1) {
@@ -258,15 +312,22 @@ export class Editor implements OnChanges {
   removeStep() {
     const step = this.draft.steps[this.active];
     if (!step || handled(step)) return;
+    const affected = this.draft.steps.filter((s) => s.dependsOn.includes(step.id));
+    const detail = affected.length
+      ? ' Elle sera aussi retirée des prérequis de ' + affected.map((s) => s.title).join(', ') + '.'
+      : '';
     this.ask(
       'Retirer cette étape ?',
-      'Ses champs et leur contenu seront retirés du plan.',
+      'Ses champs et leur contenu seront retirés du plan.' + detail,
       'Retirer',
       () => {
         if (this.draft.steps[this.active] !== step) return;
         this.draft.steps.splice(this.active, 1);
+        for (const child of affected) {
+          child.dependsOn = child.dependsOn.filter((id) => id !== step.id);
+        }
         this.select(Math.max(0, Math.min(this.active, this.draft.steps.length - 1)));
-        this.changed();
+        this.connectionsChanged();
       },
     );
   }

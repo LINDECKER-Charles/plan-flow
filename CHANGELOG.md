@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.3.0
+
+- La préparation se valide sans preuve. Les étapes de publication effectuées exigent toujours une preuve.
+- Chaque étape peut dépendre de plusieurs autres. Les étapes indépendantes sont réalisables en parallèle et la réouverture se limite à la branche concernée.
+- Les champs de texte et de lien peuvent reprendre automatiquement une URL validée depuis un prérequis, sans répéter le lien.
+- Les icônes et les tags appartiennent aux publications uniquement.
+- La vue **Suivi** compare les étapes des publications et ouvre la case choisie. Le filtre **Nexus publié · à compléter** retrouve les fiches déjà en ligne dont le suivi reste incomplet.
+- La CLI accepte les modifications groupées dans une seule transaction avec `save-batch`.
+
 ## 0.2.0
 
 - Tous les modèles deviennent modifiables, y compris les anciens modèles figés.
