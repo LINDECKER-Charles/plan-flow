@@ -1,0 +1,183 @@
+{
+  "id": "04000000-0000-4000-8000-000000000001",
+  "rev": 0,
+  "kind": "template",
+  "title": "Publication d’un mod",
+  "notes": "Préparer les visuels et les vidéos avant le jour J. Publier d’abord sur Nexus Mods, puis insérer son lien dans la description de chaque vidéo. Terminer en ajoutant la vidéo YouTube à la fiche Nexus et contrôler les liens publics.",
+  "scheduledAt": null,
+  "frozen": true,
+  "templateId": null,
+  "steps": [
+    {
+      "id": "04000000-0000-4000-8000-000000000004",
+      "title": "Préparer les illustrations",
+      "channel": "other",
+      "proofKind": "text",
+      "fields": [
+        {
+          "id": "04000000-0000-4000-8000-000000000002",
+          "label": "Couverture",
+          "kind": "image",
+          "min": 1,
+          "max": 1,
+          "values": []
+        },
+        {
+          "id": "04000000-0000-4000-8000-000000000003",
+          "label": "Captures du mod",
+          "kind": "image",
+          "min": 2,
+          "max": null,
+          "values": []
+        }
+      ],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    },
+    {
+      "id": "04000000-0000-4000-8000-000000000007",
+      "title": "Publier le mod sur Nexus Mods",
+      "channel": "nexus",
+      "proofKind": "url",
+      "fields": [
+        {
+          "id": "04000000-0000-4000-8000-000000000005",
+          "label": "Archive du mod",
+          "kind": "file",
+          "min": 1,
+          "max": 1,
+          "values": []
+        },
+        {
+          "id": "04000000-0000-4000-8000-000000000006",
+          "label": "Description Nexus",
+          "kind": "text",
+          "min": 1,
+          "max": 1,
+          "values": []
+        }
+      ],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    },
+    {
+      "id": "04000000-0000-4000-8000-000000000010",
+      "title": "Publier la vidéo YouTube",
+      "channel": "youtube",
+      "proofKind": "url",
+      "fields": [
+        {
+          "id": "04000000-0000-4000-8000-000000000008",
+          "label": "Vidéo horizontale · 16:9",
+          "kind": "video",
+          "min": 1,
+          "max": 1,
+          "values": []
+        },
+        {
+          "id": "04000000-0000-4000-8000-000000000009",
+          "label": "Description avec le lien Nexus",
+          "kind": "text",
+          "min": 1,
+          "max": 1,
+          "values": []
+        }
+      ],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    },
+    {
+      "id": "04000000-0000-4000-8000-000000000013",
+      "title": "Publier le Reel Instagram",
+      "channel": "instagram",
+      "proofKind": "url",
+      "fields": [
+        {
+          "id": "04000000-0000-4000-8000-000000000011",
+          "label": "Vidéo verticale · 9:16",
+          "kind": "video",
+          "min": 1,
+          "max": 1,
+          "values": []
+        },
+        {
+          "id": "04000000-0000-4000-8000-000000000012",
+          "label": "Légende avec le lien Nexus",
+          "kind": "text",
+          "min": 1,
+          "max": 1,
+          "values": []
+        }
+      ],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    },
+    {
+      "id": "04000000-0000-4000-8000-000000000016",
+      "title": "Publier sur TikTok",
+      "channel": "tiktok",
+      "proofKind": "url",
+      "fields": [
+        {
+          "id": "04000000-0000-4000-8000-000000000014",
+          "label": "Vidéo courte · 9:16",
+          "kind": "video",
+          "min": 1,
+          "max": 1,
+          "values": []
+        },
+        {
+          "id": "04000000-0000-4000-8000-000000000015",
+          "label": "Légende avec le lien Nexus",
+          "kind": "text",
+          "min": 1,
+          "max": 1,
+          "values": []
+        }
+      ],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    },
+    {
+      "id": "04000000-0000-4000-8000-000000000018",
+      "title": "Ajouter la vidéo YouTube sur Nexus",
+      "channel": "nexus",
+      "proofKind": "url",
+      "fields": [
+        {
+          "id": "04000000-0000-4000-8000-000000000017",
+          "label": "Lien de la vidéo YouTube",
+          "kind": "url",
+          "min": 1,
+          "max": 1,
+          "values": []
+        }
+      ],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    },
+    {
+      "id": "04000000-0000-4000-8000-000000000019",
+      "title": "Vérifier tous les liens croisés",
+      "channel": "other",
+      "proofKind": "text",
+      "fields": [],
+      "proof": "",
+      "done": false,
+      "doneAt": null,
+      "doneBy": null
+    }
+  ]
+}

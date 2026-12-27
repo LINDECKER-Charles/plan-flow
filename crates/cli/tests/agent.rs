@@ -1,0 +1,48 @@
+use serde_json::{Value, json};
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+#[test]
+fn agent_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+    let db = std::env::temp_dir().join(format!("plan-flow-cli-{}.sqlite3", std::process::id()));
+    let run = |args: &[&str], input: Value| -> Result<Value, Box<dyn std::error::Error>> {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_plan-flow-cli"))
+            .env("PLAN_FLOW_DB", &db)
+            .args(["--actor", "Claude"])
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(input.to_string().as_bytes())?;
+        }
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(String::from_utf8(output.stderr)?.into());
+        }
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let mut doc = json!({"id":"p","rev":0,"kind":"publication","title":"Test","notes":"","scheduledAt":"2026-12-27T14:30","frozen":false,"steps":[{"id":"a","title":"Annonce","channel":"other","proofKind":"text","fields":[],"proof":"","done":false}]});
+    for (id, date) in [("p", "2026-12-27T14:30"), ("q", "2026-12-27T14:35")] {
+        doc["id"] = json!(id);
+        doc["scheduledAt"] = json!(date);
+        run(&["save"], doc.clone())?;
+    }
+    let due = run(&["due", "2026-12-27T14:35"], Value::Null)?;
+    assert_eq!(due[0]["id"], "p");
+    assert_eq!(due[1]["id"], "q");
+    assert_eq!(
+        run(&["complete", "p", "1", "a"], json!("référence"))?["steps"][0]["doneBy"],
+        "Claude"
+    );
+    assert_eq!(run(&["due", "2026-12-27T14:30"], Value::Null)?, json!([]));
+    assert!(run(&["reopen", "p", "1", "a"], Value::Null).is_err());
+    assert_eq!(
+        run(&["reopen", "p", "2", "a"], Value::Null)?["steps"][0]["done"],
+        false
+    );
+    std::fs::remove_file(db)?;
+    Ok(())
+}
