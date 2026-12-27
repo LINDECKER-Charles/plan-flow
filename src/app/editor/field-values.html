@@ -1,0 +1,103 @@
+@let item = field();
+@let files = item.kind !== 'url' && item.kind !== 'text';
+@let count = item.values.length;
+@let hasRoom = item.max === null || item.max > count;
+@let blank = item.values.includes('');
+<div class="field-title">
+  <app-icon [path]="icons[item.kind]" />
+  <strong class="nsd-strong">{{ item.label || 'Champ sans nom' }}</strong>
+  <span class="nsd-subdued nsd-body-sm">{{ requirement(item) }}</span>
+</div>
+@if (item.max !== 0 || count) {
+  @for (value of count ? item.values : ['']; track $index; let i = $index) {
+    @let label = item.label + (item.max === 1 ? '' : ' ' + (i + 1));
+    <div class="value">
+      @if (item.kind === 'text') {
+        <textarea
+          class="nsd-field"
+          rows="3"
+          [attr.aria-label]="label"
+          [readOnly]="frozen()"
+          [placeholder]="frozen() ? 'Non renseigné' : 'Saisir le texte…'"
+          [ngModel]="value"
+          (ngModelChange)="setValue(i, $event)"
+        ></textarea>
+      } @else {
+        <input
+          class="nsd-field"
+          [attr.aria-label]="label"
+          [readOnly]="frozen()"
+          [placeholder]="frozen() ? 'Non renseigné' : files ? 'Chemin local ou lien' : 'https://…'"
+          [ngModel]="value"
+          (ngModelChange)="setValue(i, $event)"
+          [title]="value"
+        />
+        @if (webUrl(value.trim())) {
+          <button
+            class="nsd-button nsd-button--icon"
+            title="Ouvrir le lien"
+            aria-label="Ouvrir le lien"
+            (click)="visit(value)"
+          >
+            <app-icon [path]="icons.open" />
+          </button>
+        }
+        @if (files && !frozen()) {
+          <button
+            class="nsd-button nsd-button--icon nsd-button--secondary"
+            [title]="value.trim() ? 'Remplacer le fichier' : 'Parcourir les fichiers'"
+            [attr.aria-label]="value.trim() ? 'Remplacer le fichier' : 'Parcourir les fichiers'"
+            [disabled]="picking()"
+            (click)="browse(value.trim() ? i : undefined)"
+          >
+            <app-icon [path]="icons.folder" />
+          </button>
+        }
+      }
+      @if (!frozen() && count && (count > 1 || value)) {
+        <button
+          class="nsd-button nsd-button--icon"
+          title="Retirer la valeur"
+          [attr.aria-label]="'Retirer ' + label"
+          (click)="remove.emit(i)"
+        >
+          <app-icon [path]="icons.close" />
+        </button>
+      }
+    </div>
+    @if (!files && !frozen() && links().length && (item.kind === 'text' || !value.trim())) {
+      <div class="actions suggestions">
+        <span>Insérer un lien</span>
+        @for (link of links(); track link.id) {
+          <button
+            class="nsd-button nsd-button--sm"
+            [disabled]="value.includes(link.proof)"
+            [title]="link.proof"
+            (click)="insert(i, link.proof)"
+          >
+            <app-icon [path]="icons.url" />{{ link.title }}
+          </button>
+        }
+      </div>
+    }
+  }
+}
+@if (!frozen() && hasRoom && count && !blank) {
+  <div class="actions">
+    @if (files) {
+      <button
+        class="nsd-button nsd-button--sm nsd-button--secondary"
+        [disabled]="picking()"
+        (click)="browse()"
+      >
+        <app-icon [path]="icons.folder" /> Ajouter des fichiers
+      </button>
+    }
+    <button class="nsd-button nsd-button--sm" (click)="setValue(count, '')">
+      <app-icon [path]="icons.add" /> {{ files ? 'Saisir un chemin' : 'Ajouter une valeur' }}
+    </button>
+  </div>
+}
+@if (error()) {
+  <p class="nsd-field-error" role="alert">{{ error() }}</p>
+}
