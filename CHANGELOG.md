@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.4.0
+
+- Le **Mode relecture** affiche une étape à la fois dans toute la fenêtre, avec les textes, les aperçus des médias et les preuves, y compris les saisies non enregistrées.
+- Parcourez les étapes avec **←** et **→**. **Début** et **Fin** rejoignent les deux extrémités. **Échap** revient à l’édition de la dernière étape lue, sans enregistrer ni valider la fiche.
+
 ## 0.3.0
 
 - La préparation se valide sans preuve. Les étapes de publication effectuées exigent toujours une preuve.

@@ -16,6 +16,14 @@ Préparez vos publications, placez-les sur un calendrier et conservez les preuve
 
 Pour déplacer une publication, glissez sa carte sur un autre jour du calendrier. Son heure est conservée. Un brouillon peut être déposé directement sur une date. Vous pouvez aussi modifier la date et l’heure dans la fiche.
 
+## Relire une publication
+
+Dans la fiche, cliquez sur **Mode relecture** à côté d’**Enregistrer**. L’étape en cours occupe toute la fenêtre. Vous pouvez relire les textes en entier, agrandir les images, lire les vidéos et vérifier les preuves, même avant d’enregistrer.
+
+Utilisez **←** et **→** pour parcourir les étapes dans l’ordre de la fiche, y compris les étapes bloquées ou déjà traitées. **Début** rejoint la première et **Fin** la dernière. **Échap** ferme l’image agrandie ou revient à l’éditeur sur l’étape affichée. La relecture ne valide aucune étape et conserve vos saisies.
+
+![Relecture de la deuxième étape d’une publication fictive](docs/screenshots/relecture.png)
+
 ## Retrouver ses publications
 
 Dans **Publications → Suivi**, chaque ligne correspond à une publication. Cliquez sur une case pour ouvrir directement l’étape. Utilisez le filtre **Nexus publié · à compléter** pour repérer les mods en ligne dont les autres tâches restent à vérifier. Les boutons **Préparation** et **Publication** permettent de se concentrer sur une phase.
