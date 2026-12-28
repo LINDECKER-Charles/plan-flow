@@ -26,6 +26,17 @@
       }}
     </span>
     <div class="actions">
+      @if (!template && steps.length) {
+        <button
+          class="nsd-button nsd-button--secondary nsd-button--sm"
+          aria-haspopup="dialog"
+          data-tooltip="Relire les étapes avec les flèches gauche et droite"
+          [disabled]="saving()"
+          (click)="reviewing = true"
+        >
+          <app-icon [path]="icons.review" /> Mode relecture
+        </button>
+      }
       <button class="nsd-button nsd-button--primary" [disabled]="saving()" (click)="submit()">
         <app-icon [path]="icons.save" /> Enregistrer
       </button>
@@ -657,3 +668,11 @@
     </button>
   </div>
 </dialog>
+
+@if (reviewing) {
+  <app-publication-review
+    [publication]="draft"
+    [start]="active"
+    (exitReview)="reviewing = false; select($event)"
+  />
+}
