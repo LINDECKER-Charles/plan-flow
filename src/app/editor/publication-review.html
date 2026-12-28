@@ -1,0 +1,140 @@
+@let doc = publication();
+@let steps = doc.steps;
+@let current = index();
+<dialog
+  #review
+  aria-label="Mode relecture"
+  (keydown)="navigate($event)"
+  (close)="exitReview.emit(index())"
+>
+  <header>
+    <strong class="mode"><app-icon [path]="icons.book" [size]="20" /> Relecture</strong>
+    <span class="nsd-truncate nsd-strong">{{ doc.title || 'Publication sans titre' }}</span>
+    <button
+      class="nsd-button nsd-button--sm"
+      (click)="review.close()"
+      aria-label="Fermer la relecture"
+      data-tooltip="Retour à l’étape affichée"
+    >
+      <span>Échap</span><app-icon [path]="icons.close" [size]="20" />
+    </button>
+  </header>
+  <div
+    class="reading"
+    #content
+    tabindex="0"
+    autofocus
+    aria-label="Contenu de l’étape"
+    role="region"
+  >
+    @if (steps[current]; as step) {
+      <article>
+        <div aria-live="polite" aria-atomic="true">
+          <div class="meta">
+            <span class="nsd-title-sm"
+              >{{ phases[step.phase] }} · {{ channels[step.channel] }}</span
+            >
+            <span
+              class="nsd-pill"
+              [class.nsd-pill--success]="step.done"
+              [class.nsd-pill--warning]="
+                !step.done && !step.skipped && graph().pending(step).length > 0
+              "
+            >
+              {{
+                step.done
+                  ? 'Validée'
+                  : step.skipped
+                    ? 'Passée'
+                    : graph().pending(step).length
+                      ? 'Bloquée'
+                      : 'À faire'
+              }}
+            </span>
+            @if (step.optional) {
+              <span class="nsd-body-sm nsd-subdued">Facultative</span>
+            }
+          </div>
+          <h2 class="nsd-heading-lg">
+            <span class="nsd-sr-only">Étape {{ current + 1 }} sur {{ steps.length }} · </span
+            >{{ step.title || 'Nouvelle étape' }}
+          </h2>
+        </div>
+        @if (step.dependsOn.length) {
+          <p class="dependencies nsd-subdued">
+            Prérequis ·
+            @for (id of step.dependsOn; track id) {
+              @let parent = graph().byId.get(id);
+              {{ parent?.title || 'Nouvelle étape' }}{{ $last ? '' : ', ' }}
+            }
+          </p>
+        }
+        @for (field of step.fields; track field.id) {
+          <section>
+            <h3>
+              {{ field.label || 'Champ sans nom' }}
+              <span class="nsd-body-sm nsd-subdued">{{ requirement(field) }}</span>
+            </h3>
+            @for (value of field.values; track $index) {
+              @if (value.trim()) {
+                <p class="value">{{ value }}</p>
+                @if (field.kind === 'image' || field.kind === 'video') {
+                  @defer (on viewport) {
+                    <app-media-preview [kind]="field.kind" [value]="value" [label]="field.label" />
+                  } @placeholder {
+                    <span class="nsd-subdued">Chargement de l’aperçu…</span>
+                  }
+                }
+              } @else {
+                <p class="nsd-subdued">Non renseigné</p>
+              }
+            } @empty {
+              <p class="nsd-subdued">Non renseigné</p>
+            }
+          </section>
+        } @empty {
+          <p class="nsd-subdued empty">Aucun champ à renseigner pour cette étape.</p>
+        }
+        @if (step.phase === 'publication' || step.proof.trim()) {
+          <section>
+            <h3>
+              {{ step.done ? 'Preuve de publication' : 'Preuve en brouillon' }}
+              <span class="nsd-body-sm nsd-subdued">{{
+                step.proofKind === 'url' ? 'Lien public' : 'Texte'
+              }}</span>
+            </h3>
+            <p class="value" [class.nsd-subdued]="!step.proof.trim()">
+              {{ step.proof.trim() ? step.proof : 'Non renseignée' }}
+            </p>
+          </section>
+        }
+      </article>
+    }
+  </div>
+  <footer>
+    <button
+      class="nsd-button nsd-button--secondary"
+      [disabled]="current === 0"
+      (click)="go(current - 1)"
+      aria-label="Précédente"
+      aria-keyshortcuts="ArrowLeft"
+      data-tooltip="Étape précédente (←)"
+    >
+      <app-icon [path]="icons.previous" /><span>Précédente</span>
+    </button>
+    <div class="position nsd-tabular">
+      Étape {{ current + 1 }} sur {{ steps.length }}
+      <div class="track"><div [style.width.%]="((current + 1) * 100) / steps.length"></div></div>
+    </div>
+    <button
+      class="nsd-button nsd-button--secondary"
+      [disabled]="current === steps.length - 1"
+      (click)="go(current + 1)"
+      aria-label="Suivante"
+      aria-keyshortcuts="ArrowRight"
+      data-tooltip="Étape suivante (→)"
+    >
+      <span>Suivante</span><app-icon [path]="icons.next" />
+    </button>
+  </footer>
+</dialog>

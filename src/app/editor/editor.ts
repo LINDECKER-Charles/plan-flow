@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import {
   mdiAlertCircleOutline,
   mdiArrowDown,
+  mdiBookOpenPageVariantOutline,
   mdiArrowLeft,
   mdiArrowUp,
   mdiCalendarRemoveOutline,
@@ -37,6 +38,8 @@ import { openUrl } from '../ipc';
 import type { Channel, Document, Field, FieldKind, Step } from '../model';
 import {
   type Action,
+  channels,
+  phases,
   prepare,
   webUrl,
   progress,
@@ -45,11 +48,12 @@ import {
   placeInPhase,
 } from './editor-state';
 import { FieldValues } from './field-values';
+import { PublicationReview } from './publication-review';
 import { TagsEditor } from './tags-editor';
 
 @Component({
   selector: 'app-editor',
-  imports: [FormsModule, Icon, IconPicker, FieldValues, TagsEditor],
+  imports: [FormsModule, Icon, IconPicker, FieldValues, TagsEditor, PublicationReview],
   templateUrl: './editor.html',
   styleUrl: './editor.scss',
 })
@@ -66,6 +70,7 @@ export class Editor implements OnChanges {
 
   readonly icons = {
     back: mdiArrowLeft,
+    review: mdiBookOpenPageVariantOutline,
     save: mdiContentSaveOutline,
     skip: mdiSkipNext,
     skipped: mdiSkipNextCircleOutline,
@@ -85,13 +90,7 @@ export class Editor implements OnChanges {
     blocked: mdiLockOutline,
     link: mdiLinkVariant,
   };
-  readonly channels: Record<Channel, string> = {
-    nexus: 'Nexus Mods',
-    youtube: 'YouTube',
-    instagram: 'Instagram',
-    tiktok: 'TikTok',
-    other: 'Autre',
-  };
+  readonly channels = channels;
   readonly channelKeys = Object.keys(this.channels) as Channel[];
   readonly kinds: Record<FieldKind, string> = {
     text: 'Texte',
@@ -105,7 +104,8 @@ export class Editor implements OnChanges {
   readonly progress = progress;
   readonly handled = handled;
   readonly canMove = canMove;
-  readonly phases = { preparation: 'Préparation', publication: 'Publication' };
+  readonly phases = phases;
+  reviewing = false;
 
   get groups() {
     const phases = ['preparation', 'publication'] as const;
@@ -185,6 +185,7 @@ export class Editor implements OnChanges {
     if (changes['document']) {
       const current = this.document();
       const same = current.id === this.draft?.id;
+      this.reviewing = false;
       this.draft = structuredClone(current);
       this.modified = false;
       this.dateIncomplete = false;

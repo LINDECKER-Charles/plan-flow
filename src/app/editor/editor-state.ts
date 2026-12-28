@@ -1,5 +1,14 @@
-import type { Document, Field, Step } from '../model';
+import type { Channel, Document, Field, Step } from '../model';
 import { handled } from '../documents';
+
+export const channels: Record<Channel, string> = {
+  nexus: 'Nexus Mods',
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  other: 'Autre',
+};
+export const phases = { preparation: 'Préparation', publication: 'Publication' };
 
 export const tagLimit = 32;
 export const tagLength = 48;

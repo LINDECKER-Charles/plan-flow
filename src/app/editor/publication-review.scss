@@ -1,0 +1,115 @@
+dialog {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--nsd-surface-base);
+  color: var(--nsd-text-moderate);
+  &[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+header,
+footer,
+.mode,
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header,
+footer {
+  padding: 12px var(--nsd-content-gutter);
+  background: var(--nsd-surface-low);
+}
+header {
+  border-bottom: 1px solid var(--nsd-stroke-weak);
+  button {
+    margin-left: auto;
+  }
+}
+.mode {
+  color: var(--nsd-primary-strong);
+  gap: 8px;
+  padding-right: 14px;
+  border-right: 1px solid var(--nsd-stroke-subdued);
+}
+.reading {
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+article {
+  max-width: 840px;
+  margin: auto;
+  padding: clamp(24px, 5vh, 60px) var(--nsd-content-gutter);
+  overflow-wrap: anywhere;
+}
+.meta {
+  flex-wrap: wrap;
+  color: var(--nsd-primary-strong);
+  margin-bottom: 12px;
+}
+.dependencies {
+  margin-top: 12px;
+}
+section,
+.empty {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--nsd-stroke-weak);
+}
+section {
+  display: grid;
+  gap: 10px;
+}
+h3 {
+  color: var(--nsd-text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  span {
+    font-weight: 400;
+    margin-left: 6px;
+  }
+}
+.value {
+  white-space: pre-wrap;
+  user-select: text;
+  font-size: 17px;
+  line-height: 1.65;
+}
+footer {
+  justify-content: center;
+  gap: clamp(12px, 4vw, 48px);
+  border-top: 1px solid var(--nsd-stroke-weak);
+  button {
+    width: 148px;
+  }
+}
+.position {
+  width: clamp(110px, 20vw, 240px);
+  text-align: center;
+}
+.track {
+  margin-top: 6px;
+  height: 3px;
+  background: var(--nsd-surface-high);
+  div {
+    height: 100%;
+    background: var(--nsd-primary);
+  }
+}
+@media (width < 560px) {
+  button span {
+    display: none;
+  }
+  footer button {
+    min-width: 44px;
+    width: 44px;
+  }
+}
